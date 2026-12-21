@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Rudy: symulator kota (prototyp)</title>
+<meta name="claude:search" content="Rudy to trójwymiarowa gra w przeglądarce, symulator kota w stylu piaskownicy. Gracz steruje rudym kotem na placu testowym z szarych brył: biega, skacze na parapety, skrada się, namierza ptaki i myszy, zrzuca przedmioty łapą i miauczy. Działa z klawiaturą i myszą oraz z dotykiem na telefonie. Cat simulator, cat sandbox game, three.js.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "@dimforge/rapier3d-compat": "./vendor/rapier.mjs" } }
+</script>
+</head>
+<body>
+<canvas id="game" tabindex="0" aria-label="Widok gry"></canvas>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="counter"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#paw"/></svg><span>Złapane: <b id="caught">0</b></span></div>
+  <button id="btn-pause" class="round" aria-label="Pauza">II</button>
+  <div id="tip" class="hidden"><span id="tip-step"></span><p id="tip-text"></p></div>
+  <div id="toast"></div>
+  <div id="prompt"></div>
+  <div id="fps" class="hidden"></div>
+  <div id="bubble">Miau!</div>
+  <div id="t-soft" class="marker"></div>
+  <div id="t-lock" class="marker">
+    <i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i>
+    <span class="t-arrow">➤</span>
+    <div class="t-info"><span class="t-name"></span> · <span class="t-dist"></span>
+      <div class="t-bar" title="Czujność"><i></i></div>
+      <div class="t-hint"></div>
+    </div>
+  </div>
+</div>
+
+<!-- sterowanie dotykowe -->
+<div id="touch">
+  <div id="touch-zone"></div>
+  <div id="stick"><div id="stick-knob"></div></div>
+  <button class="tb" id="tb-jump" data-act="jump">Skok</button>
+  <button class="tb" id="tb-paw" data-act="paw">Łapa</button>
+  <button class="tb sm" id="tb-sprint" data-act="sprint" data-mode="latch">Bieg</button>
+  <button class="tb sm" id="tb-stalk" data-act="stalk" data-mode="tap">Skradaj</button>
+  <button class="tb sm" id="tb-meow" data-act="meow">Miau</button>
+  <button class="tb sm" id="tb-lock" data-act="lock" data-mode="tap">Cel</button>
+  <button class="tb go hidden" id="tb-eat" data-act="interact" data-mode="tap">Jedz</button>
+</div>
+
+<!-- menu główne -->
+<div id="menu" class="screen hidden">
+  <div class="menu-col">
+    <p class="kicker">symulator kota</p>
+    <h1>RUDY<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#paw"/></svg></h1>
+    <p class="tag">Jesteś kotem. Rób, co chcesz.</p>
+    <nav>
+      <button class="big primary" id="m-play">Graj</button>
+      <button class="big" id="m-settings">Ustawienia</button>
+      <button class="big" id="m-help">Sterowanie</button>
+    </nav>
+    <p class="ver">prototyp 0.3 · plac testowy z brył</p>
+  </div>
+</div>
+
+<!-- pauza -->
+<div id="pause" class="screen dim hidden">
+  <div class="card">
+    <h2>Pauza</h2>
+    <nav>
+      <button class="big primary" id="p-resume">Wróć do gry</button>
+      <button class="big" id="p-settings">Ustawienia</button>
+      <button class="big" id="p-help">Sterowanie</button>
+      <button class="big" id="p-reset">Wróć na start placu</button>
+      <button class="big" id="p-quit">Wyjdź do menu</button>
+    </nav>
+  </div>
+</div>
+
+<!-- ustawienia -->
+<div id="settings" class="screen dim hidden">
+  <div class="card wide">
+    <h2>Ustawienia</h2>
+    <div class="cols">
+      <section>
+        <h3>Sterowanie</h3>
+        <label class="row"><span>Tryb</span>
+          <select id="s-controls"><option value="auto">Automatycznie</option><option value="kbm">Klawiatura i mysz</option><option value="touch">Dotyk</option></select></label>
+        <label class="row"><span>Czułość kamery</span><input id="s-sens" type="range" min="0.3" max="2.5" step="0.05"></label>
+        <label class="row"><span>Kamera wraca za kota</span>
+          <select id="s-autoFollow"><option value="auto">Tylko na dotyku</option><option value="on">Zawsze</option><option value="off">Nigdy</option></select></label>
+        <label class="row check"><span>Odwróć oś pionową</span><input id="s-invertY" type="checkbox"></label>
+        <label class="row check"><span>Kamera pilnuje namierzonego celu</span><input id="s-aimAssist" type="checkbox"></label>
+        <label class="row"><span>Rozmiar przycisków dotykowych</span><input id="s-touchScale" type="range" min="0.7" max="1.5" step="0.05"></label>
+        <label class="row check"><span>Podpowiedzi w grze</span><input id="s-hints" type="checkbox"></label>
+      </section>
+      <section>
+        <h3>Grafika</h3>
+        <label class="row"><span>Jakość</span>
+          <select id="s-quality"><option value="auto">Automatycznie</option><option value="low">Niska</option><option value="medium">Średnia</option><option value="high">Wysoka</option></select></label>
+        <label class="row check"><span>Cienie</span><input id="s-shadows" type="checkbox"></label>
+        <label class="row"><span>Skala rozdzielczości</span><input id="s-resScale" type="range" min="0.5" max="1" step="0.05"></label>
+        <label class="row check"><span>Licznik klatek</span><input id="s-fps" type="checkbox"></label>
+        <h3>Dźwięk</h3>
+        <label class="row"><span>Głośność</span><input id="s-volume" type="range" min="0" max="1" step="0.05"></label>
+        <h3>Ekran</h3>
+        <button class="big" id="s-fullscreen">Pełny ekran</button>
+      </section>
+    </div>
+    <button class="big primary" id="s-back">Gotowe</button>
+  </div>
+</div>
+
+<!-- sterowanie -->
+<div id="help" class="screen dim hidden">
+  <div class="card wide">
+    <h2>Sterowanie</h2>
+    <div class="cols">
+      <section>
+        <h3>Klawiatura i mysz</h3>
+        <dl>
+          <dt>W A S D</dt><dd>ruch</dd>
+          <dt>Mysz</dt><dd>obrót kamery, kółko przybliża</dd>
+          <dt>Spacja</dt><dd>skok; im dłużej trzymasz w biegu, tym wyżej</dd>
+          <dt>Spacja w miejscu</dt><dd>przytrzymaj i patrz tam, gdzie chcesz wylądować; puść</dd>
+          <dt>Wspinaczka</dt><dd>skocz na pień albo drewniany płot; W/S góra i dół, Spacja odbija</dd>
+          <dt>Shift</dt><dd>sprint</dd>
+          <dt>C</dt><dd>skradanie</dd>
+          <dt>Q / Tab</dt><dd>namierz cel / kolejny cel</dd>
+          <dt>Lewy przycisk</dt><dd>łapa, a przy namierzonym celu skok na niego</dd>
+          <dt>E</dt><dd>zjedz zdobycz albo weź ją w pysk</dd>
+          <dt>F</dt><dd>miau</dd>
+          <dt>Esc</dt><dd>pauza</dd>
+        </dl>
+      </section>
+      <section>
+        <h3>Telefon</h3>
+        <dl>
+          <dt>Lewy kciuk</dt><dd>ruch (joystick pojawia się pod palcem)</dd>
+          <dt>Prawy kciuk</dt><dd>przeciągnij: kamera; dwa palce: zoom</dd>
+          <dt>Skok</dt><dd>w biegu: skok; w miejscu przytrzymaj i przesuwaj palcem, żeby wskazać lądowanie</dd>
+          <dt>Wspinaczka</dt><dd>skocz na pień albo płot; joystick góra i dół, Skok odbija</dd>
+          <dt>Łapa</dt><dd>pacnięcie; przy namierzonym celu zmienia się w Skok na cel</dd>
+          <dt>Dotknij zwierzę</dt><dd>namierza je (albo przycisk Cel)</dd>
+          <dt>Bieg, Skradaj, Miau</dt><dd>jak w nazwie</dd>
+          <dt>Jedz / Rzuć</dt><dd>pojawiają się, gdy kot trzyma zdobycz</dd>
+        </dl>
+        <h3>Jak polować</h3>
+        <p class="note">Namierz ptaka albo mysz. Skradaj się, najlepiej od tyłu. Pasek pod nazwą to czujność: gdy rośnie, zastygnij. Kiedy znacznik zrobi się zielony, skacz. Kot przyciska zdobycz łapami, gryzie i potrząsa. Potem możesz ją zjeść albo się nią pobawić.</p>
+      </section>
+    </div>
+    <button class="big primary" id="h-back">Gotowe</button>
+  </div>
+</div>
+
+<div id="rotate"><div><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#paw"/></svg><p>Obróć telefon poziomo</p><small>Rudy potrzebuje szerokiego ekranu.</small></div></div>
+<div id="loading"><div><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#paw"/></svg><p>Kot się przeciąga…</p></div></div>
+<div id="fatal" class="hidden"><div class="card"><h2>Coś poszło nie tak</h2><pre id="fatal-text"></pre><p>Zrób zrzut ekranu i wyślij mi go, naprawię.</p></div></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="paw" viewBox="0 0 24 24"><ellipse cx="12" cy="16.2" rx="5.2" ry="4.3"/><ellipse cx="5.2" cy="10.6" rx="2.1" ry="2.8"/><ellipse cx="9.6" cy="6.3" rx="2.1" ry="2.9"/><ellipse cx="14.4" cy="6.3" rx="2.1" ry="2.9"/><ellipse cx="18.8" cy="10.6" rx="2.1" ry="2.8"/></symbol>
+</svg>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

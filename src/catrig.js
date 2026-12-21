@@ -1,0 +1,473 @@
+// Rudy kot z brył + animacja proceduralna:
+// stopy stawiane na ziemi (IK), chód/kłus/galop, kręgosłup wyginany w zakręcie,
+// głowa śledząca cel, ogon na sprężynach, uszy, mruganie, amortyzacja lądowania,
+// siad po chwili bezruchu, wspinaczka po pionowej ścianie.
+import * as THREE from 'three';
+import { groundY } from './physics.js';
+
+const V = () => new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
+const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp;
+const damp = (cur, target, rate, dt) => cur + (target - cur) * (1 - Math.exp(-rate * dt));
+function angDiff(a, b) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; }
+
+const C = { orange: 0xdd7a26, dark: 0xb9581a, cream: 0xf7e2bd, pink: 0xe9959c, eye: 0x9bdc4e, black: 0x15110e };
+
+// wymiary (metry)
+const L = 0.15;            // pół długości tułowia
+const STAND = 0.225;       // wysokość stawów biodro/bark
+const F_UP = 0.097, F_LO = 0.102;              // przednia: ramię, przedramię
+const H_UP = 0.105, H_LO = 0.112, H_MT = 0.072; // tylna: udo, podudzie, śródstopie
+const TAIL_N = 7, TAIL_SEG = 0.046;
+
+// kolejność nóg: 0 PL, 1 PP, 2 TL, 3 TP
+const GAITS = {
+  walk: { off: [0.25, 0.75, 0.0, 0.5], duty: 0.62 },
+  trot: { off: [0.0, 0.5, 0.5, 0.0], duty: 0.46 },
+  gallop: { off: [0.5, 0.62, 0.0, 0.12], duty: 0.3 },
+};
+const CLIMB_OFF = [0, 0.5, 0.5, 0];
+
+const _a = V(), _b = V(), _c = V(), _d = V(), _x = V(), _m4 = new THREE.Matrix4();
+
+function ik2(A, T, l1, l2, pole, outK, outE) {
+  const tx = T.x - A.x, ty = T.y - A.y, tz = T.z - A.z;
+  let d = Math.hypot(tx, ty, tz);
+  const maxD = l1 + l2 - 0.002, minD = Math.abs(l1 - l2) + 0.002;
+  let dx = 0, dy = -1, dz = 0;
+  if (d > 1e-5) { dx = tx / d; dy = ty / d; dz = tz / d; }
+  const dd = clamp(d, minD, maxD);
+  const x = (l1 * l1 - l2 * l2 + dd * dd) / (2 * dd);
+  const h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+  const pd = pole.x * dx + pole.y * dy + pole.z * dz;
+  let px = pole.x - dx * pd, py = pole.y - dy * pd, pz = pole.z - dz * pd, pl = Math.hypot(px, py, pz);
+  if (pl < 1e-4) { px = 0; py = 0; pz = 1; pl = 1; }
+  outK.set(A.x + dx * x + px / pl * h, A.y + dy * x + py / pl * h, A.z + dz * x + pz / pl * h);
+  outE.set(A.x + dx * dd, A.y + dy * dd, A.z + dz * dd);
+}
+
+export class CatRig {
+  constructor(scene) {
+    this.group = new THREE.Group();
+    scene.add(this.group);
+    const mk = (c, extra) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.82, ...extra });
+    const m = this.mats = { orange: mk(C.orange), dark: mk(C.dark), cream: mk(C.cream), pink: mk(C.pink), eye: mk(C.eye, { roughness: 0.25, emissive: 0x2a4a10 }), black: mk(C.black, { roughness: 0.3 }) };
+    const sph = new THREE.SphereGeometry(1, 18, 12);
+    const add = (mesh, parent = this.group) => { mesh.castShadow = true; mesh.receiveShadow = false; parent.add(mesh); return mesh; };
+    const ball = (r, mat, parent) => { const s = add(new THREE.Mesh(sph, mat), parent); s.scale.setScalar(r); return s; };
+    const seg = (rA, rB, mat) => add(new THREE.Mesh(new THREE.CylinderGeometry(rB, rA, 1, 12, 1), mat)); // A=start, B=koniec
+
+    // tułów
+    this.chest = ball(0.074, m.orange); this.belly = ball(0.076, m.orange); this.hips = ball(0.072, m.orange);
+    this.spineA = seg(0.07, 0.073, m.orange); this.spineB = seg(0.073, 0.071, m.orange);
+    this.bib = ball(0.052, m.cream); this.under = ball(0.06, m.cream);
+    this.stripes = [0, 1, 2].map(() => add(new THREE.Mesh(new THREE.TorusGeometry(0.073, 0.007, 6, 18, Math.PI), m.dark)));
+    this.neck = seg(0.05, 0.042, m.orange);
+
+    // głowa
+    const h = this.head = new THREE.Group(); this.group.add(h);
+    const skull = ball(0.06, m.orange, h); skull.scale.set(0.063, 0.055, 0.06);
+    const muz = ball(0.03, m.cream, h); muz.scale.set(0.036, 0.024, 0.03); muz.position.set(0, -0.018, 0.043);
+    const chin = ball(0.02, m.cream, h); chin.scale.set(0.028, 0.018, 0.022); chin.position.set(0, -0.034, 0.03);
+    const nose = ball(0.008, m.pink, h); nose.scale.set(0.01, 0.007, 0.007); nose.position.set(0, -0.006, 0.072);
+    this.tongue = ball(0.008, m.pink, h); this.tongue.scale.set(0.009, 0.003, 0.014); this.tongue.position.set(0, -0.027, 0.066); this.tongue.visible = false; this.tongue.castShadow = false;
+    this.eyes = []; this.pupils = [];
+    for (const sx of [-1, 1]) {
+      const e = ball(0.015, m.eye, h); e.position.set(sx * 0.027, 0.012, 0.045); e.castShadow = false; this.eyes.push(e);
+      const p = ball(0.009, m.black, h); p.position.set(sx * 0.029, 0.012, 0.056); p.castShadow = false; this.pupils.push(p);
+    }
+    this.ears = [];
+    for (const sx of [-1, 1]) {
+      const pivot = new THREE.Group(); pivot.position.set(sx * 0.036, 0.04, -0.004); h.add(pivot);
+      const ear = add(new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.058, 4), m.orange), pivot); ear.position.y = 0.026; ear.rotation.y = Math.PI / 4; ear.scale.z = 0.55;
+      const inner = add(new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.042, 4), m.pink), pivot); inner.position.set(0, 0.022, 0.008); inner.rotation.y = Math.PI / 4; inner.scale.z = 0.4; inner.castShadow = false;
+      pivot.userData.sx = sx; this.ears.push(pivot);
+    }
+    const wp = [];
+    for (const sx of [-1, 1]) for (const dy of [-0.012, 0, 0.012]) wp.push(sx * 0.03, -0.018, 0.058, sx * 0.095, -0.018 + dy * 1.6, 0.05);
+    const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3));
+    h.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 })));
+
+    // nogi
+    this.legs = [];
+    for (let i = 0; i < 4; i++) {
+      const front = i < 2, side = i % 2 === 0 ? 1 : -1;
+      const leg = {
+        front, side,
+        pos: V(), from: V(), swing: false, settleT: 0,
+        joint: V(), knee: V(), end: V(), hock: V(),
+        upper: seg(front ? 0.026 : 0.04, front ? 0.02 : 0.024, m.orange),
+        lower: seg(front ? 0.019 : 0.022, 0.016, m.orange),
+        kneeBall: ball(front ? 0.02 : 0.024, m.orange),
+        paw: ball(0.022, m.cream),
+      };
+      if (!front) { leg.meta = seg(0.016, 0.015, m.orange); leg.hockBall = ball(0.016, m.orange); }
+      this.legs.push(leg);
+    }
+    this.shoulderBalls = [ball(0.034, m.orange), ball(0.034, m.orange), ball(0.046, m.orange), ball(0.046, m.orange)];
+
+    // ogon
+    this.tail = [];
+    for (let i = 0; i <= TAIL_N; i++) this.tail.push({ p: V() });
+    this.tailSegs = []; this.tailBalls = [];
+    for (let i = 0; i < TAIL_N; i++) {
+      const r0 = lerp(0.021, 0.014, i / TAIL_N), r1 = lerp(0.021, 0.014, (i + 1) / TAIL_N);
+      const mat = i === TAIL_N - 1 ? m.cream : (i % 2 ? m.dark : m.orange);
+      this.tailSegs.push(seg(r0, r1, mat));
+      this.tailBalls.push(ball(r1, i >= TAIL_N - 2 ? m.cream : (i % 2 ? m.dark : m.orange)));
+    }
+
+    // stan
+    this.phase = 0; this.off = GAITS.walk.off.slice(); this.duty = GAITS.walk.duty;
+    this.hipYaw = 0; this.crouch = 0; this.squash = 0; this.pitch = 0; this.air = 0; this.gal = 0;
+    this.sit = 0; this.idleT = 0; this.lie = 0; this.sleep = 0; this.idlePlan = null; this.idleAct = 'none'; this.climb = 0; this.climbPhase = 0;
+    this.headYaw = 0; this.headPitch = 0; this.glance = { yaw: 0, pitch: 0, t: 1 };
+    this.blink = { t: 2, v: 0 }; this.earTwitch = [0, 0]; this.earNext = 1.5; this.earFlat = 0;
+    this.hunt = 0; this.pawAnim = 1; this.pawLeg = 0; this.time = 0; this.inited = false; this.landSnap = false;
+    this.headPos = V(); this.mouthPos = V();
+    this.F = V(); this.S = V(); this.Fh = V(); this.Sh = V(); this.Ps = V(); this.Ph = V(); this.B = V();
+    this.fwF = V(); this.fwH = V(); this.dn = V();
+  }
+
+  place(mesh, a, b) {
+    _d.subVectors(b, a); const len = Math.max(1e-4, _d.length());
+    mesh.position.copy(a).addScaledVector(_d, 0.5);
+    mesh.quaternion.setFromUnitVectors(UP, _d.divideScalar(len));
+    mesh.scale.set(1, len, 1);
+  }
+
+  neutralFoot(i, out) {
+    const leg = this.legs[i], s = this.sit;
+    if (leg.front) out.copy(this.Ps).addScaledVector(this.S, leg.side * (0.058 - 0.012 * s - 0.018 * this.lie)).addScaledVector(this.F, 0.012 - 0.02 * s - 0.03 * this.lie);
+    else out.copy(this.Ph).addScaledVector(this.Sh, leg.side * (0.064 + 0.03 * s)).addScaledVector(this.Fh, -0.025 + 0.12 * s);
+    return out;
+  }
+
+  ground(world, p, baseY, exclude) { return groundY(world, p.x, baseY + 0.3, p.z, 0.75, exclude); }
+
+  /**
+   * @param cat  kontroler (stan symulacji)
+   * @param pos  pozycja stóp do narysowania (interpolowana)
+   * @param yaw  kierunek do narysowania (interpolowany)
+   * @param look punkt, na który patrzy kot (albo null)
+   */
+  update(dt, cat, pos, yaw, look, world) {
+    dt = Math.min(dt, 0.05);
+    this.time += dt;
+    const t = this.time, speed = cat.speedH;
+    const climbing = cat.mode === 'climb';
+    const air = !cat.grounded && cat.mode !== 'charge' && !climbing;
+    const charging = cat.mode === 'charge', mantling = cat.mode === 'mantle';
+
+    for (const ev of cat.events) {
+      if (ev.type === 'land' && !ev._seen) { ev._seen = true; this.squash = clamp(ev.impact / 13, 0.12, 0.7); this.landSnap = true; }
+      if (ev.type === 'paw' && !ev._seen) { ev._seen = true; this.pawAnim = 0; this.pawLeg = cat.pawSide > 0 ? 0 : 1; }
+    }
+
+    // ----- parametry postawy -----
+    this.squash = damp(this.squash, 0, 9, dt);
+    const crouchT = charging ? 0.55 + 0.25 * cat.charge : cat.busy === 'eat' ? 0.72 : cat.busy === 'kill' ? 0.5 : cat.stalk ? 0.5 : 0;
+    this.crouch = damp(this.crouch, crouchT, 12, dt);
+    this.air = damp(this.air, air || mantling ? 1 : 0, air ? 22 : 16, dt);
+    this.climb = damp(this.climb, climbing ? 1 : 0, 14, dt);
+    this.hunt = damp(this.hunt, (cat.stalk || charging || cat.pouncing) ? 1 : 0, 6, dt);
+    this.earFlat = damp(this.earFlat, (cat.sprinting || cat.pouncing) ? 1 : charging ? 0.5 : 0, 8, dt);
+    const restful = cat.grounded && cat.mode === 'ground' && speed < 0.05 && !cat.stalk && this.pawAnim >= 1 && !cat.busy && !this.noRest;
+    this.idleT = restful ? this.idleT + dt : 0;
+    this.sit = damp(this.sit, this.idleT > 3.5 ? 1 : 0, this.idleT > 3.5 ? 4 : 12, dt);
+    // co kot robi z nudów: siada, myje łapę i pyszczek, liże bok, kładzie się w „bochenek", zasypia zwinięty
+    const it = this.idleT;
+    if (it === 0) this.idlePlan = null;
+    else if (!this.idlePlan) this.idlePlan = { g: 7 + Math.random() * 3, lie: 25 + Math.random() * 6, sleep: 48 + Math.random() * 12 };
+    let act = 'none', au = 0;
+    const plan = this.idlePlan;
+    if (plan && it < plan.lie - 1.5) {
+      const g = it - plan.g;
+      if (g >= 0 && g < 4.4) { act = 'pawL'; au = g / 4.4; } else if (g >= 4.8 && g < 8.8) { act = 'pawR'; au = (g - 4.8) / 4; } else if (g >= 9.4 && g < 14) { act = 'flank'; au = (g - 9.4) / 4.6; }
+    }
+    this.idleAct = act;
+    this.lie = damp(this.lie, plan && it > plan.lie ? 1 : 0, plan ? 2.2 : 12, dt);
+    this.sleep = damp(this.sleep, plan && it > plan.sleep ? 1 : 0, plan ? 1.2 : 12, dt);
+    const sitE = this.sit * (1 - this.lie);
+    const killU = cat.busy === 'kill' ? cat.busyU : -1, eating = cat.busy === 'eat';
+    const hold = eating || (killU >= 0 && !!this.pinning); // łapy przyciskają zdobycz
+    if (!this.inited) this.hipYaw = yaw;
+    const hd = angDiff(this.hipYaw, yaw);
+    this.hipYaw += hd * (1 - Math.exp(-(speed > 4 || climbing ? 14 : 9) * dt));
+    if (Math.abs(angDiff(this.hipYaw, yaw)) > 0.75) this.hipYaw = yaw - Math.sign(angDiff(this.hipYaw, yaw)) * 0.75;
+
+    // ----- chód: wybór i faza -----
+    const gait = cat.stalk ? GAITS.walk : speed < 1.3 ? GAITS.walk : speed < 2.5 ? GAITS.trot : GAITS.gallop;
+    const isGallop = gait === GAITS.gallop;
+    const k = 1 - Math.exp(-7 * dt);
+    for (let i = 0; i < 4; i++) { let d = gait.off[i] - this.off[i]; if (d > 0.5) d -= 1; if (d < -0.5) d += 1; this.off[i] = (this.off[i] + d * k + 1) % 1; }
+    const dutyT = cat.stalk ? 0.72 : isGallop ? lerp(0.34, 0.22, clamp((speed - 2.5) / 5, 0, 1)) : gait.duty;
+    this.duty += (dutyT - this.duty) * k;
+    const stride = cat.stalk ? 0.3 : isGallop ? 0.55 + 0.155 * speed : 0.24 + 0.2 * speed;
+    const moving = speed > 0.12 && !air && !mantling && !climbing;
+    if (moving) this.phase = (this.phase + speed / stride * dt) % 1;
+    this.gal = damp(this.gal, isGallop && moving ? 1 : 0, 8, dt);
+    const gal = this.gal;
+
+    // ----- rama ciała -----
+    const F = this.F.set(Math.sin(yaw), 0, Math.cos(yaw)), S = this.S.set(Math.cos(yaw), 0, -Math.sin(yaw));
+    const hy = this.hipYaw + 0.8 * this.sleep; // zwinięcie w kłębek
+    const Fh = this.Fh.set(Math.sin(hy), 0, Math.cos(hy)), Sh = this.Sh.set(Math.cos(hy), 0, -Math.sin(hy));
+    const Ps = this.Ps, Ph = this.Ph;
+    const fwF = this.fwF, fwH = this.fwH, dn = this.dn; // przód ciała (bark, biodro) i grzbiet
+    const breathe = Math.sin(t * (2.2 - 1.0 * this.sleep)) * 0.003 * (1 + 1.6 * this.sleep);
+    const first = !this.inited;
+
+    if (climbing) {
+      // ciało pionowo, brzuchem do ściany
+      fwF.copy(UP); fwH.copy(UP); dn.copy(F).multiplyScalar(-1);
+      this.climbPhase = (this.climbPhase + (Math.abs(cat.climbV) + Math.abs(cat.climbSide)) / 0.34 * dt) % 1;
+      const sway = Math.sin(this.climbPhase * Math.PI * 2) * 0.012;
+      this.B.copy(pos); this.B.y += 0.2; this.B.addScaledVector(F, 0.035);
+      Ps.copy(this.B).addScaledVector(UP, L).addScaledVector(S, sway);
+      Ph.copy(this.B).addScaledVector(UP, -L).addScaledVector(S, -sway).addScaledVector(F, -0.02);
+      this.pitch = damp(this.pitch, 0, 14, dt);
+    } else {
+      fwF.copy(F); fwH.copy(Fh); dn.copy(UP);
+      const bobAmp = moving ? (isGallop ? 0.02 : 0.007) : 0;
+      const bob = Math.sin(this.phase * Math.PI * (isGallop ? 2 : 4)) * bobAmp;
+      let hgt = STAND * (1 - 0.4 * this.crouch) * (1 - 0.5 * this.squash) + bob + (moving ? 0 : breathe * 0.5);
+      hgt = lerp(hgt, 0.168, sitE); hgt = lerp(hgt, 0.088, this.lie);
+      this.B.copy(pos); this.B.y += hgt;
+      let pitchT = 0;
+      if (air) pitchT = clamp(cat.vel.y * 0.055, -0.55, 0.5);
+      else if (mantling) pitchT = 0.6;
+      else if (charging) pitchT = -0.16 - 0.1 * cat.charge;
+      else {
+        const gf = this.ground(world, _a.copy(pos).addScaledVector(F, L), pos.y, cat.collider), gh = this.ground(world, _b.copy(pos).addScaledVector(Fh, -L), pos.y, cat.collider);
+        if (gf !== null && gh !== null) pitchT = clamp(Math.atan2(gf - gh, 2 * L), -0.6, 0.6);
+        pitchT += gal * Math.sin(this.phase * Math.PI * 2 + 0.6) * 0.1;
+        pitchT = lerp(pitchT, 0.58, sitE);
+      }
+      this.pitch = damp(this.pitch, pitchT, air ? 10 : 14, dt);
+      const flex = gal * Math.sin(this.phase * Math.PI * 2) * 0.022; // wyciąganie i zbieranie w galopie
+      const sp = Math.sin(this.pitch) * L, len = L + flex - 0.03 * sitE - 0.02 * this.sleep;
+      Ps.copy(this.B).addScaledVector(F, len); Ps.y += sp - 0.012 * this.crouch;
+      Ph.copy(this.B).addScaledVector(Fh, -len); Ph.y -= sp; Ph.y += 0.02 * this.crouch * (charging ? 1.6 : 0.4);
+      if (charging) Ph.addScaledVector(Sh, Math.sin(t * 34) * (0.006 + 0.012 * cat.charge)); // kręcenie zadkiem
+    }
+
+    // ----- stopy -----
+    let stepping = -1;
+    for (let i = 0; i < 4; i++) if (this.legs[i].settleT > 0) stepping = i;
+    const lead = this.duty * stride * 0.5;
+    const vdx = speed > 0.05 ? cat.vel.x / Math.max(speed, 0.05) : 0, vdz = speed > 0.05 ? cat.vel.z / Math.max(speed, 0.05) : 0;
+    for (let i = 0; i < 4; i++) {
+      const leg = this.legs[i];
+      if (leg.front) leg.joint.copy(Ps).addScaledVector(S, leg.side * 0.05).addScaledVector(dn, -0.015);
+      else leg.joint.copy(Ph).addScaledVector(Sh, leg.side * 0.055).addScaledVector(dn, -0.012);
+
+      if (climbing) {
+        // łapy wczepione w ścianę, na przemian po przekątnej
+        const ph = (this.climbPhase + CLIMB_OFF[i]) % 1, sw = Math.sin(ph * Math.PI * 2);
+        const act = clamp((Math.abs(cat.climbV) + Math.abs(cat.climbSide)) / 0.6, 0, 1);
+        const tgt = _b.copy(leg.joint).addScaledVector(F, leg.front ? 0.125 : 0.115)
+          .addScaledVector(UP, (leg.front ? 0.085 : -0.035) + sw * 0.055 * act)
+          .addScaledVector(S, leg.side * (leg.front ? 0.025 : 0.04))
+          .addScaledVector(F, -Math.max(0, Math.cos(ph * Math.PI * 2)) * 0.03 * act);
+        leg.pos.lerp(tgt, first ? 1 : 1 - Math.exp(-30 * dt)); leg.swing = false; leg.settleT = 0;
+        continue;
+      }
+      if (leg.front && hold) { // obie przednie łapy na zdobyczy
+        const tgt = _b.copy(pos).addScaledVector(F, 0.2).addScaledVector(S, leg.side * 0.028); tgt.y += 0.03 + (eating ? Math.max(0, Math.sin(t * 6.5 + leg.side)) * 0.008 : 0);
+        leg.pos.lerp(tgt, 1 - Math.exp(-22 * dt)); leg.swing = false; leg.settleT = 0; continue;
+      }
+      if ((act === 'pawL' && i === 0) || (act === 'pawR' && i === 1)) { // mycie: lizanie łapy, potem przecieranie pyszczka
+        const tgt = _b;
+        if (au < 0.45) tgt.copy(this.mouthPos).addScaledVector(F, 0.012).addScaledVector(UP, -0.012 + Math.sin(t * 14) * 0.006);
+        else { const a = (au - 0.45) / 0.55 * Math.PI * 6; tgt.copy(this.headPos).addScaledVector(S, leg.side * (0.05 + 0.012 * Math.sin(a))).addScaledVector(UP, 0.005 + 0.035 * Math.sin(a)).addScaledVector(F, 0.04 + 0.022 * Math.cos(a)); }
+        leg.pos.lerp(tgt, 1 - Math.exp(-12 * dt)); leg.swing = false; leg.settleT = 0; continue;
+      }
+      const n = this.neutralFoot(i, _a);
+      if (first || this.landSnap) {
+        const gy = this.ground(world, n, pos.y, cat.collider);
+        leg.pos.set(n.x, gy ?? pos.y, n.z); leg.swing = false; leg.settleT = 0;
+      }
+      if (this.air > 0.5) {
+        // poza w locie: w górę wyciągnięty, w dół łapy szukają ziemi
+        const a = clamp(cat.vel.y / 7, -1, 1), up = (a + 1) / 2;
+        const tgt = _b;
+        if (mantling) {
+          if (leg.front) tgt.copy(Ps).addScaledVector(S, leg.side * 0.05).addScaledVector(F, 0.13);
+          else tgt.copy(Ph).addScaledVector(Sh, leg.side * 0.05).addScaledVector(Fh, -0.04).addScaledVector(UP, -0.21);
+        } else if (leg.front) tgt.copy(Ps).addScaledVector(S, leg.side * 0.045).addScaledVector(F, lerp(0.1, 0.17, up)).addScaledVector(UP, lerp(-0.2, -0.07, up));
+        else tgt.copy(Ph).addScaledVector(Sh, leg.side * 0.05).addScaledVector(Fh, lerp(0.06, -0.17, up)).addScaledVector(UP, lerp(-0.14, -0.13, up));
+        leg.pos.lerp(tgt, 1 - Math.exp(-24 * dt)); leg.swing = false; leg.settleT = 0;
+      } else if (moving) {
+        const p = (this.phase + this.off[i]) % 1;
+        if (p < this.duty) {
+          if (leg.swing) { // przyziemienie
+            leg.swing = false;
+            const gy = this.ground(world, leg.pos, pos.y, cat.collider);
+            if (gy !== null) leg.pos.y = gy;
+          }
+        } else {
+          if (!leg.swing) { leg.swing = true; leg.from.copy(leg.pos); }
+          const u = (p - this.duty) / (1 - this.duty);
+          const tx = n.x + vdx * lead, tz = n.z + vdz * lead;
+          const gy = this.ground(world, _c.set(tx, 0, tz), pos.y, cat.collider) ?? pos.y;
+          const e = u * u * (3 - 2 * u);
+          const lift = (isGallop ? 0.075 : cat.stalk ? 0.035 : 0.045) * Math.sin(Math.PI * u);
+          leg.pos.set(lerp(leg.from.x, tx, e), lerp(leg.from.y, gy, e) + lift, lerp(leg.from.z, tz, e));
+        }
+        leg.settleT = 0;
+      } else {
+        // postój: poprawianie stóp po jednej
+        leg.swing = false;
+        if (leg.settleT > 0) {
+          leg.settleT = Math.max(0, leg.settleT - dt / 0.13);
+          const u = 1 - leg.settleT, e = u * u * (3 - 2 * u);
+          const gy = this.ground(world, n, pos.y, cat.collider) ?? pos.y;
+          leg.pos.set(lerp(leg.from.x, n.x, e), lerp(leg.from.y, gy, e) + 0.03 * Math.sin(Math.PI * u), lerp(leg.from.z, n.z, e));
+        } else if (stepping < 0) {
+          const dx = leg.pos.x - n.x, dz = leg.pos.z - n.z;
+          if (dx * dx + dz * dz > 0.045 * 0.045 || Math.abs(leg.pos.y - pos.y) > 0.3) { leg.settleT = 1; leg.from.copy(leg.pos); stepping = i; }
+        }
+      }
+      // za daleko od stawu: dociągnij (np. po teleportacji)
+      const maxR = leg.front ? F_UP + F_LO + 0.04 : H_UP + H_LO + H_MT;
+      _b.subVectors(leg.pos, leg.joint);
+      if (_b.length() > maxR * 1.25) leg.pos.copy(leg.joint).addScaledVector(_b.normalize(), maxR);
+    }
+    this.landSnap = false;
+
+    // pacnięcie łapą
+    if (this.pawAnim < 1 && !climbing) {
+      this.pawAnim = Math.min(1, this.pawAnim + dt / 0.24);
+      const u = this.pawAnim, leg = this.legs[this.pawLeg];
+      const sw = Math.sin(Math.PI * u);
+      _a.copy(Ps).addScaledVector(F, 0.1 + 0.12 * sw).addScaledVector(S, leg.side * (0.05 - 0.09 * (u - 0.3))).addScaledVector(UP, -0.14 + 0.13 * sw * (1 - u));
+      leg.pos.lerp(_a, 0.85);
+    }
+
+    // ----- IK i ustawienie brył -----
+    for (let i = 0; i < 4; i++) {
+      const leg = this.legs[i];
+      if (leg.front) {
+        _a.copy(leg.pos).addScaledVector(dn, 0.028);
+        _x.copy(fwF).multiplyScalar(-1).addScaledVector(S, leg.side * 0.25);
+        ik2(leg.joint, _a, F_UP, F_LO, _x, leg.knee, leg.end);
+        this.place(leg.upper, leg.joint, leg.knee); this.place(leg.lower, leg.knee, leg.end);
+        leg.paw.position.copy(leg.end).addScaledVector(dn, -0.012);
+      } else {
+        leg.hock.copy(leg.pos).addScaledVector(fwH, -0.04 - 0.02 * this.crouch + 0.03 * this.sit).addScaledVector(dn, H_MT * (0.92 - 0.5 * this.sit - 0.3 * this.lie));
+        _x.copy(fwH).addScaledVector(Sh, leg.side * 0.3).addScaledVector(dn, 0.2);
+        ik2(leg.joint, leg.hock, H_UP, H_LO, _x, leg.knee, leg.end);
+        this.place(leg.upper, leg.joint, leg.knee); this.place(leg.lower, leg.knee, leg.end);
+        _a.subVectors(leg.pos, leg.hock); if (_a.lengthSq() < 1e-6) _a.copy(dn).multiplyScalar(-1);
+        _a.normalize(); _b.copy(leg.end).addScaledVector(_a, H_MT);
+        this.place(leg.meta, leg.end, _b); leg.hockBall.position.copy(leg.end);
+        leg.paw.position.copy(_b).addScaledVector(dn, 0.006);
+      }
+      leg.kneeBall.position.copy(leg.knee);
+      leg.paw.scale.set(0.021, climbing ? 0.021 : 0.015, 0.027); leg.paw.rotation.set(0, yaw, 0);
+      this.shoulderBalls[i].position.copy(leg.joint);
+    }
+
+    // tułów
+    const mid = _a.addVectors(Ps, Ph).multiplyScalar(0.5).addScaledVector(dn, -0.006 + this.squash * 0.01);
+    const br = 1 + breathe * 3;
+    this.chest.position.copy(Ps); this.chest.scale.set(0.074 * br, 0.078 * br, 0.08);
+    this.hips.position.copy(Ph); this.hips.scale.set(0.072, 0.074, 0.078);
+    this.belly.position.copy(mid); this.belly.scale.set(0.076 * br, 0.076 * br, 0.08);
+    this.place(this.spineA, Ph, mid); this.place(this.spineB, mid, Ps);
+    this.bib.position.copy(Ps).addScaledVector(fwF, 0.04).addScaledVector(dn, -0.022);
+    // orientacja wzdłuż kręgosłupa: z = oś ciała, y = grzbiet
+    const axis = _b.subVectors(Ps, Ph).normalize();
+    const side = _c.crossVectors(dn, axis).normalize(), dorsal = _d.crossVectors(axis, side);
+    _m4.makeBasis(side, dorsal, axis);
+    this.under.position.copy(mid).addScaledVector(dorsal, -0.024); this.under.scale.set(0.058, 0.058, 0.09); this.under.quaternion.setFromRotationMatrix(_m4);
+    for (let i = 0; i < 3; i++) {
+      const s = this.stripes[i];
+      s.position.lerpVectors(Ph, Ps, 0.22 + i * 0.28).addScaledVector(dorsal, 0.002);
+      s.quaternion.setFromRotationMatrix(_m4);
+    }
+
+    // ----- głowa -----
+    const hp = this.headPos.copy(Ps).addScaledVector(fwF, 0.088 + 0.035 * this.crouch + 0.02 * this.earFlat - 0.03 * this.sit)
+      .addScaledVector(dn, 0.092 - 0.1 * this.crouch - 0.03 * this.earFlat + 0.02 * sitE - 0.03 * this.lie - 0.055 * this.sleep + (moving ? Math.sin(this.phase * Math.PI * 4 + 1) * 0.004 : 0))
+      .addScaledVector(S, 0.05 * this.sleep).addScaledVector(fwF, -0.035 * this.sleep);
+    let ty = 0, tp = 0;
+    let shake = 0, licking = false;
+    if (climbing) { ty = clamp(cat.climbSide * 0.5, -0.6, 0.6); tp = 0.75; }
+    else if (killU >= 0) { // ugryzienie w kark, potem potrząsanie
+      if (hold) { ty = 0; tp = -0.8; } else { tp = -0.2; shake = Math.sin(t * 40) * 0.7 * Math.min(1, (1 - killU) * 3); }
+    } else if (eating) { ty = Math.sin(t * 3.1) * 0.18; tp = -0.9 + 0.5 * Math.pow(Math.max(0, Math.sin(t * 6.5)), 3); } // szarpanie w górę
+    else if (act === 'pawL' || act === 'pawR') {
+      const sd = act === 'pawL' ? 1 : -1;
+      if (au < 0.45) { ty = sd * 0.3; tp = -0.5 + Math.sin(t * 14) * 0.05; licking = true; } else { ty = sd * 0.35; tp = -0.15 + Math.sin(t * 9) * 0.06; }
+    } else if (act === 'flank') { ty = 1.25; tp = -0.45 + Math.sin(t * 12) * 0.06; licking = true; }
+    else if (this.sleep > 0.3) { ty = 1.15; tp = -0.6; }
+    else if (look) {
+      _b.subVectors(look, hp);
+      ty = angDiff(yaw, Math.atan2(_b.x, _b.z)); tp = Math.atan2(_b.y, Math.hypot(_b.x, _b.z));
+    } else {
+      this.glance.t -= dt;
+      if (this.glance.t <= 0) { this.glance.t = 1.5 + Math.random() * 3.5; const idle = speed < 0.2; this.glance.yaw = idle ? (Math.random() - 0.5) * 1.6 : 0; this.glance.pitch = idle ? (Math.random() - 0.4) * 0.4 : 0; }
+      if (speed > 0.5) { this.glance.yaw = 0; this.glance.pitch = 0; }
+      ty = this.glance.yaw + clamp(cat.turnRate * 0.05, -0.5, 0.5); tp = this.glance.pitch + (air ? clamp(cat.vel.y * 0.03, -0.4, 0.2) : 0);
+    }
+    this.headYaw = damp(this.headYaw, clamp(ty, -1.25, 1.25), 9, dt);
+    this.headPitch = damp(this.headPitch, clamp(tp, -0.7, 0.8), 9, dt);
+    this.head.position.copy(hp);
+    this.head.rotation.set(-this.headPitch - this.pitch * 0.3, yaw + this.headYaw + shake, shake * 0.4, 'YXZ');
+    this.tongue.visible = licking || eating; if (this.tongue.visible) this.tongue.position.z = 0.064 + Math.max(0, Math.sin(t * 14)) * 0.012;
+    _b.copy(Ps).addScaledVector(fwF, 0.03).addScaledVector(dn, 0.03);
+    _c.copy(hp).addScaledVector(fwF, -0.02).addScaledVector(dn, -0.01);
+    this.place(this.neck, _b, _c);
+    this.mouthPos.set(0, -0.03, 0.07).applyQuaternion(this.head.quaternion).add(hp);
+
+    // uszy, oczy
+    this.earNext -= dt;
+    if (this.earNext <= 0) { this.earNext = 0.8 + Math.random() * 3; this.earTwitch[Math.random() < 0.5 ? 0 : 1] = 1; }
+    for (let i = 0; i < 2; i++) {
+      this.earTwitch[i] = Math.max(0, this.earTwitch[i] - dt * 7);
+      const e = this.ears[i], sx = e.userData.sx;
+      e.rotation.set(-0.15 - this.earFlat * 0.95, 0, -sx * (0.22 + this.earFlat * 0.35) + sx * Math.sin(this.earTwitch[i] * Math.PI) * 0.35);
+    }
+    this.blink.t -= dt;
+    if (this.blink.t <= 0) { this.blink.t = 2.5 + Math.random() * 4; this.blink.v = 1; }
+    this.blink.v = Math.max(0, this.blink.v - dt * 8);
+    const open = (1 - Math.sin(Math.min(1, this.blink.v) * Math.PI) * 0.92) * (1 - 0.35 * this.sit * (0.5 + 0.5 * Math.sin(t * 0.4))) * (1 - 0.3 * this.lie) * (1 - 0.93 * this.sleep) * (licking ? 0.55 : 1);
+    for (let i = 0; i < 2; i++) {
+      this.eyes[i].scale.set(0.015, 0.015 * open, 0.012);
+      this.pupils[i].scale.set(lerp(0.0035, 0.009, this.hunt), 0.0105 * open, 0.005);
+    }
+
+    // ----- ogon -----
+    const base = _a.copy(Ph).addScaledVector(fwH, -0.065).addScaledVector(dn, 0.028);
+    const tl = this.tail;
+    // ogon jedzie razem z kotem; tylko część ruchu ciała daje „ciągnięcie"
+    if (!first) { _c.subVectors(base, tl[0].p); if (_c.lengthSq() < 4) for (let i = 1; i <= TAIL_N; i++) tl[i].p.addScaledVector(_c, 0.88); }
+    tl[0].p.copy(base);
+    const sway = Math.sin(t * (this.hunt > 0.5 ? 7 : 1.7)) * (this.hunt > 0.5 ? 0.25 : 0.35);
+    let prev = tl[0].p;
+    const rest = _b.copy(base);
+    for (let i = 1; i <= TAIL_N; i++) {
+      const u = i / TAIL_N;
+      // kąt uniesienia odcinka: w górę „znak zapytania", nisko przy skradaniu, prosto w biegu
+      const happy = lerp(0.9, 2.3, u), low = lerp(-0.25, 0.25, u), run = lerp(0.25, -0.1, u), fly = lerp(0.5, 1.0, u);
+      let el = lerp(happy, low, this.hunt);
+      el = lerp(el, run, clamp((speed - 2.5) / 3, 0, 1));
+      el = lerp(el, fly, this.air);
+      el = lerp(el, lerp(0.15, -0.05, u), Math.max(this.sit, this.lie));
+      el = lerp(el, lerp(0.35, 1.1, u), this.climb);
+      const lat = sway * u * u * (this.hunt > 0.5 ? (u > 0.6 ? 1 : 0.1) : 1) - clamp(cat.turnRate * 0.06, -0.6, 0.6) * u + this.sit * u * 1.5 + this.sleep * u * 0.9 + (this.lie > 0.5 && u > 0.7 ? Math.sin(t * 1.3) * Math.max(0, Math.sin(t * 0.37)) * 0.5 : 0);
+      const ce = Math.cos(el), se = Math.sin(el);
+      rest.addScaledVector(fwH, -ce * TAIL_SEG * Math.cos(lat)).addScaledVector(Sh, Math.sin(lat) * TAIL_SEG * (Math.abs(ce) + 0.5)).addScaledVector(dn, se * TAIL_SEG);
+      const p = tl[i].p;
+      if (first) p.copy(rest);
+      p.lerp(rest, 1 - Math.exp(-lerp(26, 9, u) * dt));
+      if (!climbing && p.y < pos.y + 0.015) p.y = pos.y + 0.015; // ogon nie wchodzi w ziemię
+      _c.subVectors(p, prev); const len = _c.length() || 1e-5; p.copy(prev).addScaledVector(_c, TAIL_SEG / len);
+      this.place(this.tailSegs[i - 1], prev, p); this.tailBalls[i - 1].position.copy(p);
+      prev = p;
+    }
+    this.inited = true;
+  }
+}

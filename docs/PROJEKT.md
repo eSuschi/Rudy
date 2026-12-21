@@ -1,0 +1,213 @@
+# RUDY — symulator kota (tytuł roboczy)
+
+Dokument projektowy. Źródło prawdy dla całej pracy nad grą. Aktualizowany przy każdej zmianie decyzji (sekcja 12: dziennik).
+
+## 1. Wizja
+
+Wesoła piaskownica w przeglądarce. Jesteś rudym kotem w fikcyjnym mieście pełnym ludzi i zwierząt. Nikt ci nie mówi, co masz robić: polujesz, śpisz, psocisz, wyjadasz ludziom z misek, wchodzisz do mieszkań i sklepów, uciekasz przed psami, bijesz się z innymi kotami.
+
+Miara sukcesu: po 10 minutach gracz sam wymyśla sobie zajęcia i śmieje się z tego, co się stało. Końcowe „wow" to jakość ruchu i żywe miasto, a nie jeden efekt.
+
+Punkty odniesienia (do nauki, nie do kopiowania): Little Kitty Big City (kot w mieście, humor), Untitled Goose Game (lista psot, reakcje ludzi), Stray (kamera i ruch kota), Catlateral Damage (zrzucanie rzeczy).
+
+## 2. Filary (każda decyzja ma je wspierać)
+
+1. **Ruch kota to czysta przyjemność.** Precyzyjny, szybki, przewidywalny. Kot ląduje tam, gdzie gracz chciał.
+2. **Miasto reaguje.** Ludzie kochają, karmią, przeganiają. Psy gonią. Ptaki uciekają. Każda akcja ma odpowiedź.
+3. **Zawsze jest co robić.** Polowanie, psoty, jedzenie, drzemki, zakamarki, kolekcje.
+4. **Humor.** Sytuacje mają być śmieszne same z siebie (fizyka, reakcje), bez tekstu.
+
+Antycele: żadnego karania za zabawę (kot nie umiera z głodu), żadnego grindu, żadnych ekranów ładowania przy wchodzeniu do budynków, żadnej wersji „okrojonej" na telefon.
+
+## 3. Platformy i wymagania
+
+- Główna platforma: komputer (klawiatura + mysz, później pad). Cel 60 kl./s w 1080p na zintegrowanej grafice przy jakości średniej.
+- Telefon: ta sama gra, ta sama zawartość. Różni się tylko sterowanie (dotyk) i domyślna jakość grafiki.
+- Przeglądarki: aktualny Chrome, Edge, Firefox, Safari.
+- Uwaga produkcyjna: autor testuje z telefonu. Sterowanie na PC jest weryfikowane testami automatycznymi (symulowana klawiatura i mysz), a „czucie" na PC wymaga kiedyś testu na prawdziwym komputerze.
+
+## 4. Rozgrywka
+
+### 4.1 Kot — ruch
+- Chód (analog), kłus (domyślnie), sprint, skradanie.
+- Skok zwykły (krótkie wciśnięcie; wysokość zależna od czasu trzymania do progu).
+- Skok ładowany: przytrzymanie = kot przysiada i kręci zadkiem, widać łuk lotu i miejsce lądowania; puszczenie = skok. To podstawowe narzędzie precyzji (parapety, murki, gałęzie).
+- Wciąganie na krawędź: jeśli przednie łapy sięgają krawędzi, kot się podciąga.
+- Chodzenie po wąskich powierzchniach (płot, poręcz) z asystą trzymania osi (etap 2).
+- Upadek z wysokości: zawsze na cztery łapy, bez obrażeń (to kot), z amortyzacją w animacji.
+- Parametry startowe: kłus 3,2 m/s, sprint 7,5 m/s, skradanie 0,9 m/s, skok 1,2 m, skok ładowany do 2,0 m w górę i ~4,5 m w dal. Stroimy testami.
+
+### 4.2 Kot — akcje
+- Łapa (pacnięcie): zrzuca i przesuwa przedmioty, atakuje.
+- Skok łowiecki na oznaczony cel.
+- Miauczenie: przyciąga kociarzy, płoszy ptaki, irytuje sąsiadów. Długie przytrzymanie = głośniejsze.
+- Interakcja kontekstowa: jedz, pij, ocieraj się, drap, noś w pysku, otwórz (klapka, uchylone drzwi).
+- Siad, leżenie, drzemka (drzemka przyspiesza czas i zapisuje grę), mycie się.
+
+### 4.3 Oznaczanie celu
+Jeden system dla zdobyczy, ludzi i przedmiotów.
+- Miękkie podświetlenie: gra sama proponuje najlepszy cel przed kamerą.
+- Twarde namierzenie: klawisz (Q), kolejny cel (Tab), na telefonie dotknięcie celu albo przycisk.
+- Znacznik pokazuje: odległość, czujność ofiary, czy cel jest w zasięgu skoku (zmiana koloru).
+- Głowa kota patrzy na cel. Opcjonalna asysta kamery.
+
+### 4.4 Polowanie
+- Zdobycz ma zmysły: wzrok (stożek), słuch (głośność kota zależy od prędkości; skradanie prawie bezgłośne). Pasek czujności rośnie, przy pełnym ucieka.
+- Pętla: zauważ → skradaj się → namierz → skocz. Udany skok = złapanie. Potem: zjedz, noś w pysku, zanieś komuś jako „prezent".
+- Zwierzyna: wróble, gołębie, myszy, motyle, ryby w stawie, szczury przy śmietnikach.
+
+### 4.5 Ludzie
+- Każdy ma nastawienie: kociarz, obojętny, wróg kotów. Plus zajęcie i plan dnia.
+- Reakcje: wołanie i głaskanie, dokarmianie (miska), przeganianie miotłą, pogoń po kradzieży, robienie zdjęć.
+- Kot może: ocierać się (lubią go bardziej), miauczeć pod drzwiami (wpuszczą), kraść jedzenie ze stołów i straganów, wskakiwać na kolana, zrzucać rzeczy z półek.
+- Poziom zamieszania w okolicy (komediowy odpowiednik „gwiazdek"): przy dużym pojawia się hycel z siatką. Ucieczka i schowanie się go zeruje.
+
+### 4.6 Inne zwierzęta
+- Psy: gonią; duże są groźne, małe same uciekają. Pies na smyczy ciągnie właściciela.
+- Koty: terytoria, pojedynki (prosta walka na łapy i syczenie), kumple.
+- Gołębie stadne, kaczki, wiewiórki.
+
+### 4.7 Co trzyma przy grze
+- Kocia lista: lista psot i wyzwań odkrywana po kawałku („zrzuć 5 doniczek", „prześpij się w 3 mieszkaniach", „ukradnij rybę ze straganu").
+- Miejsca do drzemki = punkty zapisu i szybkiej podróży.
+- Kolekcje (błyskotki), czapki i obroże (kosmetyka).
+- Potrzeby (głód, energia, zabawa) jako miękkie bonusy, nigdy kara.
+- Cykl dnia i nocy zmienia miasto (nocą myszy i koty, rano targ).
+
+## 5. Świat
+
+- Fikcyjne miasto środkowoeuropejskie: bloki, kamienice, rynek z targiem, park ze stawem, zaułki ze śmietnikami, sklep rybny, knajpa z ogródkiem.
+- Start: jedna dzielnica ok. 250 × 250 m, gęsta, z 6–10 dostępnymi wnętrzami. Rozszerzanie o kolejne dzielnice dopiero, gdy pierwsza bawi.
+- Wnętrza bez ekranów ładowania: drzwi, uchylone okna, klapki dla kota, piwnice, klatki schodowe.
+- Budowa z klocków opisanych danymi (moduły budynków, rekwizyty), najpierw szare bryły.
+
+## 6. Grafika, animacja, dźwięk
+
+- Kolejność: bryły → rozgrywka → dopiero grafika. Kot jest rudy od pierwszego dnia.
+- Styl docelowy: stylizowany, ciepły, lekko kreskówkowy. Powody: pasuje do humoru, ukrywa różnice między darmowymi zasobami, jest szybki.
+- Animacja kota, podejście hybrydowe:
+  1. Warstwa proceduralna (stopy stawiane na ziemi przez IK, wyginanie kręgosłupa w zakręcie, głowa śledząca cel, ogon na sprężynach, uszy, oddech, amortyzacja lądowania). Daje responsywność i działa z każdym modelem.
+  2. Pozy i sekwencje dla akcji specjalnych (mycie, przeciąganie, sen, siad).
+- Zasoby: wyłącznie darmowe (CC0) plus tworzone w kodzie. Paczka dla ChatGPT (tekstury, UI, koncepty, karta postaci kota) powstaje w etapie 7, z opisem stylu, paletą, listą plików i nazewnictwem.
+- Dźwięk: na start synteza w przeglądarce (miauczenie), potem darmowe próbki.
+
+## 7. Sterowanie
+
+Klawiatura i mysz:
+- WASD ruch (względem kamery), mysz obrót kamery, kółko zoom
+- Spacja skok (przytrzymaj: skok ładowany), Shift sprint, C skradanie
+- LPM łapa / skok na namierzony cel, Q namierz, Tab kolejny cel
+- F miau, E interakcja, Esc pauza, H pomoc
+- Strzałki obracają kamerę, +/- zoom (dostępność)
+- Ctrl nieużywany celowo (Ctrl+W zamyka kartę)
+
+Dotyk:
+- Lewa strona: pływający joystick (wychylenie = prędkość)
+- Prawa strona: przeciąganie obraca kamerę, szczypanie zoom
+- Przyciski: Skok (przytrzymaj = ładowany), Łapa/Skok na cel, Sprint, Skradanie, Miau, Cel; dotknięcie zwierzęcia namierza je
+- Ustawienia: rozmiar przycisków, czułość, kamera sama wraca za kota
+
+Kamera: orbitalna, zza kota, kolizje ze ścianami (nie przenika), płynny zoom od zbliżenia do widoku z góry, ciaśniej we wnętrzach.
+
+## 8. Technologia i architektura
+
+- three.js (rendering), Rapier (fizyka, WebAssembly), czyste moduły ES bez etapu budowania. Biblioteki dołączone jako pliki gry (bez zależności od CDN).
+- Symulacja ze stałym krokiem 60 Hz, rysowanie z interpolacją. Symulacja oddzielona od widoku.
+- Warstwa wejścia: urządzenia (klawiatura, mysz, dotyk, pad) → akcje. Rozgrywka zna tylko akcje.
+- Kot: kinematyczny kontroler postaci (kapsuła) + własna logika skoków. Rekwizyty: ciała dynamiczne.
+- SI: maszyny stanów + ocena potrzeb; nawigacja po grafie chodników i siatce wnętrz; symulacja uproszczona z dala od gracza.
+- Treść jako dane (poziom, rekwizyty, gatunki, ludzie).
+- Budżety: do 300 wywołań rysowania (instancjonowanie), do 100 aktywnych postaci blisko gracza, do 300 obudzonych ciał fizycznych.
+
+Układ plików:
+```
+index.html, css/style.css
+src/main.js        start, stany (menu/gra/pauza), pętla
+src/settings.js    ustawienia i zapis
+src/input.js       akcje z klawiatury, myszy, dotyku
+src/touch.js       joystick i przyciski
+src/physics.js     świat Rapier, pomocnicze zapytania
+src/level.js       plac testowy z brył
+src/cat.js         kontroler ruchu kota
+src/catrig.js      model z brył i animacja proceduralna
+src/camera.js      kamera orbitalna
+src/prey.js        zwierzyna
+src/focus.js       oznaczanie celu
+src/audio.js       dźwięk
+src/ui.js          menu, ustawienia, HUD
+vendor/            three.js, Rapier
+tools/             serwer lokalny i testy w przeglądarce
+```
+
+## 9. Menu i ustawienia
+
+- Menu główne: Graj, Ustawienia, Sterowanie. W tle scena gry z wolno krążącą kamerą.
+- Pauza: Wróć do gry, Ustawienia, Sterowanie, Wyjdź do menu.
+- Ustawienia: sterowanie (tryb auto/PC/dotyk, czułość, odwrócenie osi Y, kamera wraca za kota, asysta celu, rozmiar przycisków), grafika (jakość, cienie, skala rozdzielczości, licznik klatek), dźwięk (głośność), pełny ekran.
+
+## 10. Etapy
+
+| Etap | Zakres | Kryterium zaliczenia |
+|---|---|---|
+| 1. Fundament i ruch | silnik, menu, ustawienia, sterowanie PC+dotyk, kamera, kot z animacją proceduralną, plac testowy, namierzanie i skok na ptaki/myszy, łapa, miau | sterowanie kotem po placu sprawia frajdę bez żadnego celu |
+| 2. Kot kompletny | wąskie powierzchnie, siad/sen/mycie, noszenie w pysku, drapanie, potrzeby, dopracowanie animacji | kot wygląda i rusza się jak kot w każdej sytuacji |
+| 3. Zwierzyna i wrogowie | gatunki, zmysły, psy, inne koty, walka | polowanie i ucieczka dają emocje |
+| 4. Ludzie | nastawienia, reakcje, miski, pogoń, plan dnia, nawigacja | jedno podwórko z ludźmi bawi przez 15 minut |
+| 5. Miasto z brył | dzielnica, wnętrza, drzwi/okna/klapki, sklepy, park | da się zwiedzać bez ekranów ładowania, 60 kl./s |
+| 6. Pętla zabawy | kocia lista, kolekcje, zamieszanie i hycel, zapis, dzień/noc | jest po co wracać |
+| 7. Grafika i dźwięk | modele, tekstury (paczka dla ChatGPT), światło, efekty, dźwięki | wygląda jak gotowa gra |
+| 8. Szlif i wydanie | wydajność, balans, samouczek, pad, zmiana klawiszy, publikacja | wersja 1.0 pod własnym adresem |
+
+Zasada: po etapie 4 mały kawałek świata ma być w pełni grywalny i zabawny, zanim powstanie duże miasto.
+
+## 11. Ryzyka
+
+| Ryzyko | Odpowiedź |
+|---|---|
+| Ruch kota „drewniany" | robiony jako pierwszy, strojony testami i odczuciem gracza |
+| Animacja bez animatora | warstwa proceduralna jako podstawa; ocena po etapie 2 |
+| Tłum zabija wydajność | instancjonowanie, uproszczona symulacja z dala, pomiary w etapie 4 |
+| Rozrost zakresu | pionowy wycinek przed dużym miastem; kocia lista priorytetów |
+| Brak testów na PC u autora | testy automatyczne wejścia; prośba o test na komputerze przy okazji |
+| Ograniczenia hostingu | gra to zwykłe pliki statyczne, można przenieść na Vercel |
+
+## 12. Dziennik decyzji
+
+- 2026-12-21: PC jako główna platforma, telefon z pełną zawartością. Ton wesoły. Kot rudy. Zasoby tylko darmowe, grafiki przez paczkę dla ChatGPT w etapie 7. Rapier + three.js bez etapu budowania. Skok ładowany z podglądem łuku jako główne narzędzie precyzji. Ctrl wyłączony ze sterowania.
+- 2026-12-21 (etap 1, wersja 0.1): zbudowany fundament. Co ustalono w praktyce:
+  - Kontroler Rapier zacinał się losowo co kilka metrów, gdy kot na ziemi był dociskany w dół. Na ziemi prędkość pionowa = 0, kontakt trzyma przyciąganie do podłoża. Test: 1320 kroków biegu, 0 zacięć.
+  - Kontroler uznaje zahaczenie o krawędź za „stanie". Własna sonda pod środkiem kota; wiszenie na krawędzi kończy się wciągnięciem albo po 0,12 s zwykłym staniem.
+  - Skok ładowany startuje tylko z postoju (w biegu Spacja skacze natychmiast, bez opóźnienia). Siła z chwili puszczenia = ta z podglądu. Po lądowaniu kot się nie ślizga. Błąd lądowania względem podglądu: ok. 4 cm.
+  - Podgląd łuku liczy też wciągnięcie na krawędź (zielony pierścień) i uderzenie w ścianę (czerwony).
+  - Zasięg wciągnięcia: krawędź do 0,55 m nad stopami. Realny zasięg: zwykły skok ok. 1,75 m, ładowany ok. 2,5 m.
+  - Nogi: przy prędkości gry (3,2 m/s) kot galopuje, bo kłus przy tej długości nóg wyglądałby jak drobienie. Chód tylko przy małym wychyleniu joysticka i w skradaniu.
+  - Zwierzyna po rozpoczęciu skoku kota już nie reaguje (decyzja zapada w chwili skoku: czujność > 0,72 = ucieka).
+  - Pomiary: skok 1,23 m, skok w sprincie 5 m w dal, skok ładowany 1,9 m w górę i 5,5 m w dal.
+
+- 2026-12-21 (wersja 0.2, po pierwszym teście autora):
+  - Skok ładowany zastąpiony celowanym: kot ląduje tam, gdzie patrzy kamera (promień ze środka ekranu). Czas trzymania nie ma znaczenia. Zasięg do 6 m i ok. 2 m w górę. Celność na płaskim 5–11 cm. W trakcie celowania czułość kamery x0,55.
+  - Wspinaczka: bryły oznaczone jako „do wspinaczki" (pnie, konary, drewniane płoty). Wejście przez skok na ścianę. Góra/dół/boki, Spacja odbija (z wychyleniem w górę: skok wyżej po ścianie). Konar nad głową = podciągnięcie na niego. Koniec ściany u góry = wejście na szczyt.
+  - Łapanie w locie: ptak w locie i motyl są do złapania, gdy kot jest w powietrzu (0,42 m od klatki piersiowej). Celowany skok na siedzące zwierzę też łapie. Dodane motyle przy krzakach.
+  - Siad po 3,5 s bezruchu.
+  - Ekran tylko poziomo: w pionie plansza „Obróć telefon" i pauza.
+  - Autor: hosting i repozytorium na razie nie. Modele 3D: szukamy darmowych wysokiej jakości (etap 7), ChatGPT tylko obrazy.
+
+- 2026-12-21 (wersja 0.3, po drugim teście autora): „to nie gra dla małych dzieci, to symulator kota".
+  - Celownik skoku przyciąga do zwierzęcia w pobliżu (1 m od punktu celowania albo blisko linii wzroku), a kot w locie naprowadza się na nie. Strefa chwytu 0,55 m. Test: 8/8 trafień przy celowaniu 0,5 m obok ptaka.
+  - Sekwencja łowiecka wg opisów zachowania kotów: skok i chwyt łapami → ugryzienie w kark → potrząsanie → noszenie w pysku → zabawa (podrzucanie, pacanie) albo skubanie i jedzenie. Bez krwi: pióra i sierść.
+  - Bezruch: siad → mycie (lizanie łapy, przecieranie pyszczka, druga łapa, bok) → „bochenek" → sen w kłębku. Kolejność mycia od głowy w dół, jak u prawdziwych kotów. Ruch budzi kota natychmiast.
+  - Repozytorium: github.com/eSuschi/Rudy (gałąź main), Vercel podpięty do repo. Bez GitHub Actions.
+
+## 13. Otwarte kwestie (do decyzji po testach gracza)
+
+- Celowanie skoku na daleki dystans jest czułe (mały ruch kamery = duża zmiana odległości). Do oceny przez autora.
+- Wspinaczka bez limitu (brak zmęczenia). Mury i tynk nie są do wspinaczki; do decyzji, co jeszcze (rynny, zasłony, siatki).
+- Domyślny bieg to galop. Czy dodać przełącznik spaceru na klawiaturze (X)?
+- Rekwizyty fizyczne nie są interpolowane między krokami (na ekranach 120 Hz mogą lekko drgać). Do zrobienia w etapie 2.
+- Pad i zmiana przypisania klawiszy: etap 8, warstwa wejścia jest na to gotowa.
+- Hosting docelowy: własny adres (Vercel) + repozytorium. Do ustalenia z autorem.
+
+## 14. Testy
+
+`node tools/run.mjs <scenariusz>` uruchamia grę w prawdziwym Chrome bez okna (`?test=1` zatrzymuje pętlę, kroki symulacji wykonuje skrypt przez `window.__rudy.advance(n)`).
+Sprawdzone scenariusze: prędkości i brak zacięć, wysokości skoków, celność skoku ładowanego, schodki i wciąganie, rampa w górę/w dół, stroma pochylnia, wejście do domku i kolizja kamery, skradanie + namierzenie + skok na ptaka, pacnięcie kubków, pełna pętla z klawiaturą i myszą (ruch, skok, zoom, miau, cel, pauza, menu), dotyk na ekranie telefonu (joystick, skok, kamera, skok ładowany, namierzenie dotknięciem).

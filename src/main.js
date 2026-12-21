@@ -1,0 +1,352 @@
+// RUDY: start, stany gry (menu / gra / pauza), pętla symulacji i rysowania.
+import * as THREE from 'three';
+import { createPhysics, SIM_DT, RAPIER, QF } from './physics.js';
+import { buildLevel } from './level.js';
+import { Cat, TUNE } from './cat.js';
+import { CatRig } from './catrig.js';
+import { CameraRig } from './camera.js';
+import { Input } from './input.js';
+import { TouchControls } from './touch.js';
+import { PreyManager } from './prey.js';
+import { Focus } from './focus.js';
+import { Hunt } from './hunt.js';
+import { Sound } from './audio.js';
+import { Settings } from './settings.js';
+import { UI } from './ui.js';
+
+const $ = (id) => document.getElementById(id);
+const TEST = new URLSearchParams(location.search).has('test');
+
+function fatal(msg) {
+  $('fatal-text').textContent = String(msg);
+  $('fatal').classList.remove('hidden'); $('loading').classList.add('out');
+}
+addEventListener('error', (e) => fatal((e.error && e.error.stack) || e.message));
+addEventListener('unhandledrejection', (e) => fatal((e.reason && e.reason.stack) || e.reason));
+
+function angDiff(a, b) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; }
+
+async function start(saved = {}) {
+  const canvas = $('game');
+  const settings = new Settings();
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
+  catch (e) { fatal('Ta przeglądarka nie uruchomiła grafiki 3D (WebGL).\n' + e.message); return; }
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xbfe1f5);
+  scene.fog = new THREE.Fog(0xcbe6f5, 40, 110);
+  const camera = new THREE.PerspectiveCamera(58, 1, 0.05, 220);
+  scene.add(new THREE.HemisphereLight(0xdcefff, 0x8a9a6a, 1.25));
+  const sun = new THREE.DirectionalLight(0xfff1d6, 2.6);
+  sun.castShadow = true; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.025;
+  const sc = sun.shadow.camera; sc.left = -14; sc.right = 14; sc.top = 14; sc.bottom = -14; sc.near = 1; sc.far = 60;
+  scene.add(sun, sun.target);
+
+  const world = await createPhysics();
+  const level = buildLevel(scene, world);
+  const cat = new Cat(world, level.spawn, level.spawnYaw, level.climbable);
+  const rig = new CatRig(scene);
+  const camRig = new CameraRig(camera, world); camRig.snapBehind(cat.yaw);
+  const input = new Input(canvas);
+  const touch = new TouchControls($('touch'), input);
+  const prey = new PreyManager(scene, level);
+  const focus = new Focus(camera, { soft: $('t-soft'), lock: $('t-lock') });
+  const sound = new Sound();
+  const hunt = new Hunt(scene, world, cat, rig, prey);
+  world.step(); // pierwsze ułożenie świata
+
+  if (saved && typeof saved.x === 'number') { cat.teleport(new THREE.Vector3(saved.x, saved.y, saved.z), saved.yaw); prey.caught = saved.caught | 0; camRig.snapBehind(cat.yaw); }
+
+  // ----- podgląd łuku skoku -----
+  const arcPts = [];
+  const ARC_N = 40;
+  const arc = new THREE.InstancedMesh(new THREE.SphereGeometry(0.028, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff3dc, transparent: true, opacity: 0.9, depthTest: false }), ARC_N);
+  arc.frustumCulled = false; arc.visible = false; arc.renderOrder = 5; scene.add(arc);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.11, 0.15, 28), new THREE.MeshBasicMaterial({ color: 0xf08a24, side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthTest: false }));
+  ring.visible = false; ring.renderOrder = 6; scene.add(ring);
+  const _m4 = new THREE.Matrix4(), _zAxis = new THREE.Vector3(0, 0, 1), _v = new THREE.Vector3();
+
+  // ----- stany -----
+  let state = 'menu', lockLostAt = 0;
+  const ui = new UI(settings, {
+    play: () => startGame(),
+    resume: () => startGame(),
+    pause: () => pause(),
+    quit: () => { state = 'menu'; input.enabled = false; input.clear(); ui.setHud(false); ui.show('menu'); touch.setVisible(false); cat.teleport(level.spawn, level.spawnYaw); focus.locked = null; },
+    reset: () => { cat.teleport(level.spawn, level.spawnYaw); camRig.snapBehind(cat.yaw); startGame(); },
+  });
+  ui.setCaught(prey.caught);
+
+  function wantTouch() { const c = settings.get('controls'); return c === 'touch' || (c === 'auto' && input.device === 'touch'); }
+  function refreshDevice() {
+    const t = wantTouch() && state === 'playing';
+    touch.setVisible(t);
+    $('touch').classList.toggle('force', settings.get('controls') === 'touch');
+    input.wantLock = !wantTouch();
+    document.documentElement.style.setProperty('--ts', settings.get('touchScale'));
+  }
+  input.onDevice = () => { refreshDevice(); applyQuality(); };
+  input.onLockLost = () => { lockLostAt = performance.now(); if (state === 'playing') pause(); };
+  input.onTap = (x, y) => { if (state === 'playing') focus.tap(x, y, prey.targets(), cat); };
+
+  function startGame() {
+    state = 'playing'; ui.show(null); ui.setHud(true);
+    input.enabled = true; input.clear(); input.pressed.clear();
+    refreshDevice(); sound.ensure();
+    try { canvas.focus({ preventScroll: true }); } catch { /* nic */ }
+    if (!wantTouch()) input.requestLock();
+    else { try { const p = screen.orientation?.lock?.('landscape'); if (p && p.catch) p.catch(() => {}); } catch { /* nic */ } }
+  }
+  function pause() {
+    if (state !== 'playing') return;
+    state = 'paused'; input.enabled = false; input.clear(); input.exitLock();
+    touch.setVisible(false); ui.show('pause');
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  // gra tylko w poziomie: w pionie pokazujemy prośbę o obrót i pauzujemy
+  const portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
+  portrait.addEventListener?.('change', () => { if (portrait.matches) pause(); });
+
+  // ----- jakość grafiki -----
+  function applyQuality() {
+    let q = settings.get('quality');
+    if (q === 'auto') q = input.device === 'touch' ? 'medium' : 'high';
+    const cap = q === 'low' ? 1 : q === 'medium' ? 1.5 : 2;
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, cap) * settings.get('resScale'));
+    const shadows = settings.get('shadows') && q !== 'low';
+    sun.castShadow = shadows;
+    const size = q === 'high' ? 2048 : 1024;
+    if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+    resize();
+  }
+  function resize() {
+    const w = innerWidth, h = innerHeight;
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  addEventListener('resize', resize);
+  settings.onChange((k) => {
+    if (k === 'volume') sound.setVolume(settings.get('volume'));
+    if (k === 'controls' || k === 'touchScale') refreshDevice();
+    if (k === 'quality' || k === 'shadows' || k === 'resScale') applyQuality();
+    if (k === 'fps') $('fps').classList.toggle('hidden', !settings.get('fps'));
+  });
+  sound.setVolume(settings.get('volume'));
+  $('fps').classList.toggle('hidden', !settings.get('fps'));
+  applyQuality(); refreshDevice();
+
+  // ----- podpowiedzi -----
+  const K = (s) => `<kbd>${s}</kbd>`;
+  let tipI = 0, tipDone = 0, startPos = cat.pos.clone();
+  const tips = [
+    { pc: `Ruszaj się: ${K('W')}${K('A')}${K('S')}${K('D')}. Mysz obraca kamerę, kółko przybliża.`, tc: 'Lewy kciuk: ruch. Prawy: obrót kamery. Dwa palce: zoom.', done: () => cat.pos.distanceTo(startPos) > 4 },
+    { pc: `${K('Spacja')} w biegu: skok. Trzymaj dłużej, żeby skoczyć wyżej. ${K('Shift')}: sprint.`, tc: '<b>Skok</b> w biegu: zwykły skok. <b>Bieg</b>: sprint.', done: () => cat.stats.jumps >= 1 },
+    { pc: `Stań i przytrzymaj ${K('Spację')}. Patrz myszą tam, gdzie chcesz wylądować. Puść. Na zwierzę kot naprowadzi się sam.`, tc: 'Stań i przytrzymaj <b>Skok</b>. Przesuwaj tym palcem, żeby wskazać miejsce lądowania. Puść.', done: () => cat.stats.leaps >= 1 },
+    { pc: 'Skocz na pień drzewa albo drewniany płot. Kot się wczepi: w górę, w dół, na boki. Spacja odbija.', tc: 'Skocz na pień drzewa albo drewniany płot. Kot się wczepi: joystickiem w górę i w dół. <b>Skok</b> odbija.', done: () => cat.stats.climbs >= 1 },
+    { pc: `Widzisz ptaka? ${K('Q')} namierza. ${K('C')} włącza skradanie.`, tc: 'Dotknij ptaka, żeby go namierzyć. <b>Skradaj</b> wycisza kroki.', done: () => focus.lockedCount >= 1 },
+    { pc: `Podejdź po cichu, najlepiej od tyłu. Gdy znacznik zrobi się zielony: ${K('lewy przycisk')}.`, tc: 'Podejdź po cichu, najlepiej od tyłu. Gdy znacznik zrobi się zielony: <b>Skok!</b>', done: () => prey.caught >= 1 },
+    { pc: `Kot trzyma zdobycz w pysku. ${K('E')}: zjedz. ${K('lewy przycisk')}: podrzuć, potem pacaj łapą.`, tc: 'Kot trzyma zdobycz w pysku. <b>Jedz</b> albo <b>Rzuć</b> i pacaj łapą.', done: () => hunt.eaten >= 1 || hunt.items.some((i) => i.state !== 'mouth' && i.state !== 'pinned') },
+    { pc: `Bez celu ${K('lewy przycisk')} to pacnięcie łapą. Zrzuć coś ze stołu. ${K('F')}: miau.`, tc: '<b>Łapa</b> zrzuca rzeczy. Wskocz na stół i sprawdź. <b>Miau</b> też działa.', done: () => cat.stats.paws >= 2 },
+    { pc: 'To wszystko. Zostaw kota w spokoju, a sam się umyje i położy. Plac jest twój.', tc: 'To wszystko. Zostaw kota w spokoju, a sam się umyje i położy. Plac jest twój.', done: () => (tipDone += 1 / 60) > 8 },
+  ];
+  function updateTips() {
+    if (!settings.get('hints') || state !== 'playing' || tipI >= tips.length) { ui.tip('', ''); return; }
+    const t = tips[tipI];
+    ui.tip(tipI < tips.length - 1 ? `Krok ${tipI + 1} z ${tips.length - 1}` : 'Gotowe', wantTouch() ? t.tc : t.pc);
+    if (t.done()) { tipI++; if (tipI < tips.length) sound.blip(880, 0.08, 'triangle', 0.06, 1.3); }
+  }
+
+  // ----- celowanie skoku: kot ląduje tam, gdzie patrzy kamera -----
+  const aimPt = new THREE.Vector3(), aimDir = new THREE.Vector3(), _o = new THREE.Vector3(), _w = new THREE.Vector3();
+  let aimTarget = null;
+  function computeAim() {
+    camera.getWorldDirection(aimDir);
+    const s = Math.max(0, camRig.curDist - 0.25);
+    _o.copy(camera.position).addScaledVector(aimDir, s);
+    const hit = world.castRay(new RAPIER.Ray(_o, aimDir), 18, true, QF.NO_DYNAMIC | QF.NO_SENSORS, undefined, cat.collider);
+    if (hit) aimPt.copy(_o).addScaledVector(aimDir, hit.timeOfImpact);
+    else { const h = Math.hypot(aimDir.x, aimDir.z) || 1; aimPt.set(cat.pos.x + aimDir.x / h * TUNE.leapRange, cat.pos.y, cat.pos.z + aimDir.z / h * TUNE.leapRange); }
+    // koty nie pudłują o kilka centymetrów: celownik przyciąga do zwierzęcia w pobliżu
+    aimTarget = null;
+    const reach = TUNE.leapRange + 0.4;
+    const lk = focus.locked;
+    if (lk && (lk.targetable || lk.catchable) && lk.pos.distanceTo(cat.pos) < reach) aimTarget = lk;
+    else {
+      let bd = 1.0;
+      for (const p of prey.targets()) {
+        if (!(p.targetable || p.catchable) || p.pos.distanceTo(cat.pos) > reach) continue;
+        // odległość od punktu celowania albo od samej linii wzroku (dla latających)
+        _w.subVectors(p.pos, _o); const along = _w.dot(aimDir);
+        const dRay = along > 0 ? _w.addScaledVector(aimDir, -along).length() * 1.6 : 9;
+        const d = Math.min(p.pos.distanceTo(aimPt), dRay);
+        if (d < bd) { bd = d; aimTarget = p; }
+      }
+    }
+    if (aimTarget) aimPt.copy(aimTarget.pos);
+    return aimPt;
+  }
+
+  // ----- krok symulacji -----
+  const EMPTY = () => ({ mx: 0, my: 0, held: new Set(), pressed: new Set(), released: new Set(), aim: null });
+  function tick() {
+    const s = state === 'playing' ? input.snapshot() : EMPTY();
+    s.aim = state === 'playing' && cat.mode === 'charge' ? computeAim() : null;
+    s.aimTarget = s.aim ? aimTarget : null;
+    if (state === 'playing') {
+      if (s.pressed.has('lock')) focus.toggleLock(prey.targets(), cat);
+      if (s.pressed.has('next')) focus.next(prey.targets(), cat);
+      if (s.pressed.has('meow')) cat.meow(1);
+      if (s.pressed.has('interact')) hunt.interact();
+      if (s.pressed.has('paw') && cat.mode !== 'charge' && !cat.busy) {
+        if (hunt.carrying) hunt.toss();
+        const t = focus.locked;
+        if (t && t.targetable && cat.canPounce(t.pos)) { prey.reactToPounce(t); cat.pounce(t); }
+        else cat.paw();
+      }
+    }
+    cat.update(SIM_DT, s, camRig.yaw);
+    for (const ev of cat.events) if (ev.type === 'pounce' && ev.aimed && !ev._r) { ev._r = true; if (cat.pounceTarget) prey.reactToPounce(cat.pounceTarget); }
+    prey.update(SIM_DT, cat);
+    for (const ev of prey.events) if (ev.type === 'caught' && !ev._h) { ev._h = true; hunt.onCatch(ev.prey, ev.inFlight); }
+    hunt.update(SIM_DT);
+    world.step();
+    level.sync();
+  }
+
+  // ----- rysowanie -----
+  const rpos = new THREE.Vector3(), lookAt = new THREE.Vector3(), bxy = { x: 0, y: 0 };
+  let fpsAcc = 0, fpsN = 0;
+  function render(dt, alpha, draw = true) {
+    rpos.lerpVectors(cat.prevPos, cat.pos, alpha);
+    const ryaw = cat.prevYaw + angDiff(cat.prevYaw, cat.yaw) * alpha;
+    const playing = state === 'playing';
+
+    const cd = playing ? input.cameraDelta(dt, settings.get('sens') * (cat.mode === 'charge' ? 0.55 : 1)) : { x: 0, y: 0, zoom: 0 };
+    const af = settings.get('autoFollow');
+    camRig.update(dt, cd, cd.zoom, rpos, cat, {
+      menu: state === 'menu', invertY: settings.get('invertY'),
+      autoFollow: af === 'on' || (af === 'auto' && wantTouch()),
+      assistTarget: settings.get('aimAssist') && focus.locked ? focus.locked.pos : null,
+    });
+
+    const tgt = focus.locked || focus.soft;
+    let look = null;
+    if (tgt && playing) look = lookAt.set(tgt.pos.x, tgt.pos.y + 0.04, tgt.pos.z);
+    if (playing && cat.mode === 'charge' && cat.hasAim) look = lookAt.copy(cat.aim);
+    rig.pinning = !!(hunt.held && hunt.held.state === 'pinned'); rig.noRest = !!hunt.held;
+    if (cat.busy && hunt.held) look = null;
+    rig.update(dt, cat, rpos, ryaw, look, world);
+    prey.render(dt); hunt.render(dt, performance.now() / 1000);
+
+    // zdarzenia -> dźwięk i komunikaty
+    for (const ev of cat.events) {
+      if (ev.type === 'jump' || ev.type === 'leap' || ev.type === 'pounce') sound.jump();
+      else if (ev.type === 'land') { if (ev.impact > 3) sound.land(ev.impact); }
+      else if (ev.type === 'paw') sound.paw();
+      else if (ev.type === 'meow') { sound.meow(ev.strength); ui.say(); }
+      else if (ev.type === 'climb') sound.blip(420, 0.06, 'triangle', 0.07, 1.4);
+    }
+    cat.events.length = 0;
+    for (const ev of prey.events) {
+      if (ev.type === 'caught') { sound.caught(); ui.setCaught(prey.caught); ui.toast(ev.inFlight ? 'Złapany w locie!' : ev.prey.kind === 'butterfly' ? 'Motyl złapany!' : ev.prey.kind === 'mouse' ? 'Mysz złapana!' : ev.prey.kind === 'pigeon' ? 'Gołąb złapany!' : 'Wróbel złapany!'); if (focus.locked === ev.prey) focus.locked = null; }
+      else if (ev.type === 'flee') { sound.flee(); if (ev.dodged) ui.toast('Uciekł! Był zbyt czujny'); }
+    }
+    prey.events.length = 0;
+    for (const ev of hunt.events) {
+      if (ev.type === 'bite') sound.blip(180, 0.07, 'square', 0.07, 0.6);
+      else if (ev.type === 'shake') sound.blip(320, 0.04, 'triangle', 0.04, 0.7);
+      else if (ev.type === 'tear') sound.blip(240, 0.06, 'sawtooth', 0.04, 0.5);
+      else if (ev.type === 'toss' || ev.type === 'take') sound.paw();
+      else if (ev.type === 'eaten') { sound.blip(520, 0.12, 'triangle', 0.1, 1.3); ui.toast('Zjedzone'); }
+    }
+    hunt.events.length = 0;
+    // podpowiedź, co zrobić ze zdobyczą
+    const pr = playing ? hunt.prompt() : null;
+    ui.prompt(pr === 'eat' ? (wantTouch() ? '' : 'E: zjedz · lewy przycisk: podrzuć') : pr === 'take' ? (wantTouch() ? '' : 'E: weź w pysk · lewy przycisk: pacnij') : cat.busy === 'eat' && !wantTouch() ? 'Spacja: zostaw' : '');
+    const eb = $('tb-eat'); const showEat = wantTouch() && !!pr;
+    if (eb.classList.contains('hidden') === showEat) eb.classList.toggle('hidden', !showEat);
+    if (showEat) { const tx = pr === 'eat' ? 'Jedz' : 'Weź'; if (eb.textContent !== tx) eb.textContent = tx; }
+
+    focus.update(prey.targets(), cat, playing, wantTouch() ? 'Skok!' : 'Skacz: lewy przycisk');
+
+    // łuk skoku ładowanego
+    const showArc = playing && cat.mode === 'charge' && cat.chargeT >= TUNE.chargeMin;
+    arc.visible = showArc; ring.visible = false;
+    if (showArc) {
+      const hit = cat.leapArc(arcPts);
+      const n = Math.min(ARC_N, arcPts.length);
+      for (let i = 0; i < ARC_N; i++) {
+        if (i < n && i > 0) { _m4.makeTranslation(arcPts[i].x, arcPts[i].y + 0.1, arcPts[i].z); } else _m4.makeScale(0, 0, 0);
+        arc.setMatrixAt(i, _m4);
+      }
+      arc.instanceMatrix.needsUpdate = true;
+      if (hit) { ring.visible = true; ring.material.color.set(aimTarget ? 0x74c365 : hit.kind === 'wall' ? 0xe5533d : hit.kind === 'ledge' || hit.kind === 'climb' ? 0x74c365 : 0xf08a24); ring.position.copy(hit.point).addScaledVector(hit.normal, 0.02); ring.quaternion.setFromUnitVectors(_zAxis, hit.normal); const s = 1 + Math.sin(performance.now() * 0.01) * 0.08; ring.scale.setScalar(s); }
+    }
+
+    // przyciski dotykowe: stan
+    if (wantTouch() && playing) {
+      const pawBtn = $('tb-paw'); const go = focus.inRange && !hunt.carrying;
+      pawBtn.classList.toggle('go', go); const ptx = go ? 'Skok!' : hunt.carrying ? 'Rzuć' : 'Łapa'; if (pawBtn.textContent !== ptx) pawBtn.textContent = ptx;
+      touch.setLatched('stalk', cat.stalk);
+      $('tb-lock').classList.toggle('latched', !!focus.locked);
+    }
+
+    // słońce idzie za kotem (cień zawsze ostry w okolicy)
+    sun.target.position.copy(rpos); sun.position.set(rpos.x + 9, rpos.y + 16, rpos.z + 7);
+
+    _v.copy(rig.headPos); _v.y += 0.08; _v.project(camera);
+    bxy.x = (_v.x * 0.5 + 0.5) * innerWidth; bxy.y = (-_v.y * 0.5 + 0.5) * innerHeight;
+    ui.update(dt, bxy);
+    updateTips();
+
+    if (draw) renderer.render(scene, camera);
+
+    if (settings.get('fps')) {
+      fpsAcc += dt; fpsN++;
+      if (fpsAcc >= 0.5) { $('fps').textContent = `${Math.round(fpsN / fpsAcc)} kl./s\n${renderer.info.render.calls} rys. · ${(cat.speedH).toFixed(1)} m/s`; fpsAcc = 0; fpsN = 0; }
+    }
+  }
+
+  // ----- pętla -----
+  let last = performance.now(), acc = 0;
+  function handleMenuKeys() {
+    if (input.pressed.has('pause')) {
+      input.pressed.delete('pause');
+      if (ui.closeSub()) { /* zamknięto podmenu */ }
+      else if (state === 'playing') pause();
+      else if (state === 'paused' && performance.now() - lockLostAt > 400) startGame();
+    }
+    if (input.pressed.has('help')) { input.pressed.delete('help'); if (state === 'playing') { pause(); ui.open('help'); } }
+  }
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    handleMenuKeys();
+    if (state !== 'paused') {
+      acc += dt; let n = 0;
+      while (acc >= SIM_DT && n < 5) { tick(); acc -= SIM_DT; n++; }
+      if (n === 5) acc = 0;
+    }
+    render(dt, state === 'paused' ? 1 : acc / SIM_DT);
+  }
+
+  // stan do odtworzenia po odświeżeniu strony
+  window.claude?.hot?.snapshot?.(() => ({ x: cat.pos.x, y: cat.pos.y, z: cat.pos.z, yaw: cat.yaw, caught: prey.caught }));
+
+  // narzędzia do testów automatycznych
+  window.__rudy = {
+    THREE, cat, rig, camRig, input, focus, prey, hunt, level, world, settings, ui, TUNE, renderer, scene, camera,
+    get state() { return state; }, startGame, pause,
+    /** Wykonaj n kroków symulacji; rysuj tylko ostatnią klatkę. */
+    advance(n, draw = true) { for (let i = 0; i < n; i++) { handleMenuKeys(); tick(); render(SIM_DT, 1, draw && i === n - 1); } },
+  };
+
+  ui.show('menu');
+  $('loading').classList.add('out');
+  if (TEST) { tick(); render(SIM_DT, 1); } else requestAnimationFrame(frame);
+}
+
+const hot = window.claude?.hot;
+if (hot?.ready) hot.ready((d) => start(d || {}).catch(fatal)); else start(hot?.data ?? {}).catch(fatal);
