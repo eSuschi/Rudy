@@ -161,6 +161,7 @@ export class CatRig {
 
     for (const ev of cat.events) {
       if (ev.type === 'land' && !ev._seen) { ev._seen = true; this.squash = clamp(ev.impact / 13, 0.12, 0.7); this.landSnap = true; }
+      if (ev.type === 'slap' && !ev._seen) { ev._seen = true; this.pawAnim = 0; this.pawLeg = (this.pawLeg + 1) % 2; this.slapHold = 0.3; }
       if (ev.type === 'paw' && !ev._seen) { ev._seen = true; this.pawAnim = 0; this.pawLeg = cat.pawSide > 0 ? 0 : 1; }
     }
 
@@ -174,11 +175,11 @@ export class CatRig {
     this.earFlat = damp(this.earFlat, (cat.sprinting || cat.pouncing) ? 1 : charging ? 0.5 : 0, 8, dt);
     const restful = cat.grounded && cat.mode === 'ground' && speed < 0.05 && !cat.stalk && this.pawAnim >= 1 && !cat.busy && !this.noRest;
     this.idleT = restful ? this.idleT + dt : 0;
-    this.sit = damp(this.sit, this.idleT > 3.5 ? 1 : 0, this.idleT > 3.5 ? 4 : 12, dt);
+    this.sit = damp(this.sit, this.idleT > 2.5 ? 1 : 0, this.idleT > 2.5 ? 4 : 12, dt);
     // co kot robi z nudów: siada, myje łapę i pyszczek, liże bok, kładzie się w „bochenek", zasypia zwinięty
     const it = this.idleT;
     if (it === 0) this.idlePlan = null;
-    else if (!this.idlePlan) this.idlePlan = { g: 7 + Math.random() * 3, lie: 25 + Math.random() * 6, sleep: 48 + Math.random() * 12 };
+    else if (!this.idlePlan) this.idlePlan = { g: 4.5 + Math.random() * 1.5, lie: 20 + Math.random() * 3, sleep: 32 + Math.random() * 6 };
     let act = 'none', au = 0;
     const plan = this.idlePlan;
     if (plan && it < plan.lie - 1.5) {
@@ -190,7 +191,8 @@ export class CatRig {
     this.sleep = damp(this.sleep, plan && it > plan.sleep ? 1 : 0, plan ? 1.2 : 12, dt);
     const sitE = this.sit * (1 - this.lie);
     const killU = cat.busy === 'kill' ? cat.busyU : -1, eating = cat.busy === 'eat';
-    const hold = eating || (killU >= 0 && !!this.pinning); // łapy przyciskają zdobycz
+    this.slapHold = Math.max(0, (this.slapHold || 0) - dt);
+    const hold = eating || (killU >= 0 && !!this.pinning && this.slapHold <= 0); // łapy przyciskają zdobycz
     if (!this.inited) this.hipYaw = yaw;
     const hd = angDiff(this.hipYaw, yaw);
     this.hipYaw += hd * (1 - Math.exp(-(speed > 4 || climbing ? 14 : 9) * dt));

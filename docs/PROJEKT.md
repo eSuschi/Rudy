@@ -198,6 +198,22 @@ Zasada: po etapie 4 mały kawałek świata ma być w pełni grywalny i zabawny, 
   - Bezruch: siad → mycie (lizanie łapy, przecieranie pyszczka, druga łapa, bok) → „bochenek" → sen w kłębku. Kolejność mycia od głowy w dół, jak u prawdziwych kotów. Ruch budzi kota natychmiast.
   - Repozytorium: github.com/eSuschi/Rudy (gałąź main), Vercel podpięty do repo. Bez GitHub Actions.
 
+- 2026-12-21 (wersja 0.4): autor: „miałeś ułożyć plan, a nie pytać co sesję". Od teraz praca idzie według kolejki poniżej, bez pytań o kolejność.
+  - Szarpanina: część ofiar walczy (gołąb 70%, mysz 45%, wróbel 40%). Pasek ucieczki rośnie ok. 2,5 s; 2–3 dociśnięcia łapą kończą sprawę, inaczej ofiara ucieka (ptak odlatuje i przez chwilę da się go złapać w locie).
+  - Resztki po jedzeniu (pióra, sierść, ogonek myszy) leżą 2,5 min.
+  - Bezruch przyspieszony: siad 2,5 s, mycie od ok. 5 s, bochenek ok. 21 s, sen ok. 35 s.
+  - Mieszkańcy (bryły): Pani Basia (kociara: głaszcze, sypie do miski przy domku), Pan Zenek (pilnuje kiełbasy na stoliku; kradzież, wejście na stół albo zrzucanie rzeczy = pogoń z miotłą), przechodzień. Burek na łańcuchu 8 m: budzi go hałas albo miau, goni, dopada = kot odlatuje i gubi zdobycz; można go pacnąć w nos; na płocie i drzewie kot jest bezpieczny.
+  - Ludzie i pies mają kapsuły kinematyczne; kamera ich ignoruje. Nawigacja: prosto do celu + omijanie promieniem (wystarcza na placu; w mieście potrzebny graf chodników).
+
+### Kolejka prac (realizowana po kolei)
+1. Inne koty: rywal z terytorium (syczenie, pojedynek na łapy), kumpel. Wymaga parametrów koloru w modelu kota.
+2. Kot do końca (etap 2): wąskie powierzchnie z asystą, drapanie, picie, drzemka jako zapis gry, potrzeby (głód, energia) jako bonusy.
+3. Ludzie cd.: miauczenie pod drzwiami (wpuszczanie do domku), kolana, plan dnia, więcej typów i tekstów, zdjęcia telefonem.
+4. Zamieszanie i hycel; kocia lista psot (etap 6).
+5. Dzielnica z brył (etap 5): ulice, bloki z klatkami, sklep rybny, park ze stawem, graf chodników, symulacja uproszczona z dala.
+6. Grafika i dźwięk (etap 7): dobór darmowych modeli CC0 w jednym stylu, paczka dla ChatGPT na tekstury i interfejs, prawdziwe próbki dźwięków.
+7. Szlif i wydanie (etap 8).
+
 ## 13. Otwarte kwestie (do decyzji po testach gracza)
 
 - Celowanie skoku na daleki dystans jest czułe (mały ruch kamery = duża zmiana odległości). Do oceny przez autora.

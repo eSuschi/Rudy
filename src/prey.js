@@ -295,6 +295,15 @@ export class PreyManager {
     }
   }
 
+  /** Ofiara wyrwała się kotu: ptak odlatuje, mysz ucieka do nory. */
+  release(p, pos, cat) {
+    if (!p) return;
+    this.caught = Math.max(0, this.caught - 1); this.caughtBy[p.name] = Math.max(0, (this.caughtBy[p.name] || 1) - 1);
+    p.mesh.visible = true; p.awareness = 1; p.stun = 0;
+    if (p.kind === 'mouse') { p.state = 'run'; p.targetable = false; p.dir = p.u < 0.5 ? -1 : 1; }
+    else if (p.flyTo) { p.pos.copy(pos); p.pos.y = Math.max(0, pos.y); p.flee(cat); }
+  }
+
   /** Zwierzę dostaje ostatnią szansę w chwili skoku kota. */
   reactToPounce(p) {
     p.stun = 0.9;

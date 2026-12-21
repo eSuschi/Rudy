@@ -10,7 +10,7 @@ export class Hunt {
     this.scene = scene; this.world = world; this.cat = cat; this.rig = rig; this.prey = prey;
     this.items = [];            // { mesh, kind, name, color, state, pos, vel, t, scale, spin }
     this.held = null;           // zdobycz w pysku / pod łapami
-    this.eaten = 0;
+    this.eaten = 0; this.struggle = null; this.escapes = 0; this.remains = [];
     this.events = [];
     this.puffT = 0;
   }
@@ -42,12 +42,39 @@ export class Hunt {
     const mesh = p.mesh.clone(true); mesh.visible = true;
     this.scene.add(mesh);
     const color = p.kind === 'butterfly' ? 0xf2c43d : p.kind === 'mouse' ? 0x8f8a84 : p.kind === 'pigeon' ? 0xb9c0c9 : 0x8a6a4a;
-    const it = { mesh, kind: p.kind, name: p.name, color, state: 'pinned', pos: p.pos.clone(), vel: new THREE.Vector3(), t: 0, scale: 1, spin: 0, roll: 0 };
+    const it = { mesh, kind: p.kind, name: p.name, color, state: 'pinned', pos: p.pos.clone(), vel: new THREE.Vector3(), t: 0, scale: 1, spin: 0, roll: 0, src: p };
+    this.struggle = null;
     this.items.push(it); this.held = it;
     if (p.kind === 'butterfly') { it.state = 'mouth'; this.cat.startBusy('kill', 0.45); } // motyla kot po prostu chwyta
     else if (inFlight) { it.state = 'mouth'; this.pendingShake = true; }        // złapany w powietrzu: od razu w pysku
     else if (!this.cat.grounded) this.pendingPin = true;                        // kot spada na ofiarę: przyciśnie ją po wylądowaniu
-    else this.cat.startBusy('kill', 1.15);
+    else this.beginKill();
+  }
+
+  /** Chwyt na ziemi. Czasem ofiara walczy: trzeba ją docisnąć łapą, zanim się wyrwie. */
+  beginKill() {
+    const it = this.held; if (!it) return;
+    const chance = it.kind === 'pigeon' ? 0.7 : it.kind === 'mouse' ? 0.45 : 0.4;
+    if (Math.random() < chance || this.forceStruggle) {
+      this.struggle = { esc: 0.3, hits: 0, need: it.kind === 'pigeon' ? 3 : 2, rate: it.kind === 'pigeon' ? 0.42 : 0.34 };
+      this.cat.startBusy('kill', 30); this.events.push({ type: 'struggle' });
+    } else this.cat.startBusy('kill', 1.15);
+  }
+
+  /** Docisk łapą w czasie szarpaniny. */
+  slam() {
+    const st = this.struggle; if (!st || !this.held) return false;
+    st.esc = Math.max(0, st.esc - 0.34); st.hits++; this.puff(this.held, 3); this.events.push({ type: 'slam' });
+    if (st.hits >= st.need) { this.struggle = null; this.held.state = 'mouth'; this.puff(this.held, 8); this.cat.startBusy('kill', 0.85); this.events.push({ type: 'bite' }); }
+    return true;
+  }
+
+  /** Jedzenie leżące u ludzi (np. kiełbasa na talerzu). */
+  addFood(pos) {
+    const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.09, 3, 8), new THREE.MeshStandardMaterial({ color: 0xb5553c, roughness: 0.6 }));
+    mesh.castShadow = true; this.scene.add(mesh);
+    const it = { mesh, kind: 'food', name: 'Kiełbasa', color: 0xb5553c, state: 'ground', pos: pos.clone(), vel: new THREE.Vector3(), t: -1e6, scale: 1, spin: 0, roll: 0 };
+    this.items.push(it); return it;
   }
 
   drop() {
@@ -81,7 +108,7 @@ export class Hunt {
   interact() {
     const c = this.cat;
     if (c.busy || !c.grounded) return false;
-    if (this.carrying) { this.held.state = 'eating'; this.held.t = 0; c.startBusy('eat', this.held.kind === 'butterfly' ? 0.8 : this.held.kind === 'pigeon' ? 4.6 : 3.4); this.puffT = 0.5; return true; }
+    if (this.carrying) { this.held.state = 'eating'; this.held.t = 0; c.startBusy('eat', this.held.kind === 'butterfly' ? 0.8 : this.held.kind === 'food' ? 2.4 : this.held.kind === 'pigeon' ? 4.6 : 3.4); this.puffT = 0.5; return true; }
     const it = !this.held && this.nearby();
     if (it) { it.state = 'mouth'; this.held = it; c.startBusy('kill', 0.35); this.events.push({ type: 'take' }); return true; }
     return false;
@@ -94,11 +121,11 @@ export class Hunt {
     for (const ev of c.events) {
       if (ev._hunt) continue; ev._hunt = true;
       if (ev.type === 'land' && this.pendingShake && this.carrying) { this.pendingShake = false; c.startBusy('kill', 0.8); this.shakeOnly = true; }
-      if (ev.type === 'land' && this.pendingPin) { this.pendingPin = false; if (this.held && this.held.state === 'pinned') c.startBusy('kill', 1.15); }
+      if (ev.type === 'land' && this.pendingPin) { this.pendingPin = false; if (this.held && this.held.state === 'pinned') this.beginKill(); }
       if (ev.type === 'paw') this.bat(ev.center);
       if (ev.type === 'busyEnd') {
         if (ev.what === 'eat' && this.held) {
-          if (ev.done) { this.remove(this.held); this.held = null; this.eaten++; this.events.push({ type: 'eaten' }); }
+          if (ev.done) { this.leftovers(this.held); this.remove(this.held); this.held = null; this.eaten++; this.events.push({ type: 'eaten' }); }
           else { this.held.state = 'ground'; this.held = null; } // przerwane: resztki zostają
         }
         if (ev.what === 'kill') { this.shakeOnly = false; if (this.held && this.held.state === 'pinned') this.held.state = 'mouth'; }
@@ -108,15 +135,23 @@ export class Hunt {
     if (it && c.busy === 'kill') {
       const u = c.busyU;
       // najpierw przyciśnięcie łapami i ugryzienie w kark, potem potrząsanie w pysku
-      if (it.state === 'pinned' && u > 0.3) { it.state = 'mouth'; this.puff(it, 8); this.events.push({ type: 'bite' }); }
+      const st = this.struggle;
+      if (st) { // ofiara się wyrywa
+        st.esc += st.rate * dt; it.roll += dt * 30;
+        if (st.esc >= 1) { // uciekła
+          this.struggle = null; this.held = null; this.remove(it); c.busy = null; this.escapes++;
+          this.prey.release(it.src, it.pos, c); this.events.push({ type: 'escaped', kind: it.kind });
+          return;
+        }
+      } else if (it.state === 'pinned' && u > 0.3) { it.state = 'mouth'; this.puff(it, 8); this.events.push({ type: 'bite' }); }
       if (it.state === 'pinned') { _v.set(c.pos.x + f.x * 0.2, c.pos.y + 0.02, c.pos.z + f.z * 0.2); it.pos.lerp(_v, Math.min(1, dt * 18)); }
-      else { this.puffT -= dt; if (this.puffT <= 0 && it.kind !== 'butterfly') { this.puffT = 0.22; this.puff(it, 3); this.events.push({ type: 'shake' }); } }
+      else if (it.state === 'mouth') { this.puffT -= dt; if (this.puffT <= 0 && it.kind !== 'butterfly' && it.kind !== 'food') { this.puffT = 0.22; this.puff(it, 3); this.events.push({ type: 'shake' }); } }
     }
     if (it && it.state === 'eating') {
       _v.set(c.pos.x + f.x * 0.2, c.pos.y + 0.02, c.pos.z + f.z * 0.2); it.pos.lerp(_v, Math.min(1, dt * 14));
       it.t += dt; it.scale = Math.max(0.25, 1 - c.busyU * 0.8);
       this.puffT -= dt;
-      if (this.puffT <= 0) { this.puffT = 0.5; this.puff(it, it.kind === 'mouse' ? 2 : 5); this.events.push({ type: 'tear' }); }
+      if (this.puffT <= 0) { this.puffT = 0.5; if (it.kind !== 'food') this.puff(it, it.kind === 'mouse' ? 2 : 5); this.events.push({ type: 'tear' }); }
     }
     // rzucone ciała: prosta balistyka do ziemi
     for (let i = this.items.length - 1; i >= 0; i--) {
@@ -131,6 +166,17 @@ export class Hunt {
         if (o.pos.y < -5) { this.remove(o); }
       } else if (o.state === 'ground') { o.t += dt; if (o.t > 120) this.remove(o); }
     }
+    for (let i = this.remains.length - 1; i >= 0; i--) { const r = this.remains[i]; r.t -= dt; if (r.t <= 0) { this.scene.remove(r.g); this.remains.splice(i, 1); } }
+  }
+
+  /** Resztki po jedzeniu: pióra albo kępki sierści, znikają po paru minutach. */
+  leftovers(it) {
+    if (it.kind === 'food' || it.kind === 'butterfly') return;
+    const g = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ color: it.color, roughness: 1, side: THREE.DoubleSide });
+    const n = it.kind === 'mouse' ? 4 : 9;
+    for (let i = 0; i < n; i++) { const f = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.018), mat); f.position.set((Math.random() - 0.5) * 0.3, 0.004 + i * 0.0006, (Math.random() - 0.5) * 0.3); f.rotation.set(-Math.PI / 2, 0, Math.random() * 6.28); g.add(f); }
+    if (it.kind === 'mouse') { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.003, 0.07, 5), new THREE.MeshStandardMaterial({ color: 0xe7a6a6 })); t.rotation.z = Math.PI / 2; t.position.y = 0.004; g.add(t); }
+    g.position.copy(it.pos); g.position.y = this.cat.pos.y; this.scene.add(g); this.remains.push({ g, t: 150 });
   }
 
   puff(it, n) { this.prey.puff(it.pos, it.color, n); }
@@ -146,7 +192,8 @@ export class Hunt {
         m.quaternion.copy(this.rig.head.quaternion);
         m.rotateY(Math.PI / 2); m.rotateZ(0.5 + Math.sin(time * 9) * 0.12 * Math.min(1, this.cat.speedH)); // w poprzek pyska, zwisa
       } else if (o.state === 'thrown') { m.position.copy(o.pos); m.rotation.set(o.roll, o.roll * 0.7, 1.2); }
-      else { m.position.copy(o.pos); m.rotation.set(0, m.rotation.y, Math.PI / 2 - 0.15); } // leży na boku
+      else if (o.kind === 'food') { m.position.copy(o.pos); m.rotation.set(0, 0.6, Math.PI / 2); }
+      else { m.position.copy(o.pos); m.rotation.set(0, m.rotation.y, Math.PI / 2 - 0.15 + (this.struggle && o === this.held ? Math.sin(time * 38) * 0.5 : 0)); } // leży na boku
       m.scale.setScalar(o.scale);
     }
   }

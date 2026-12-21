@@ -1,0 +1,308 @@
+// Mieszkańcy placu: kociara (głaszcze i karmi), zrzęda przy stoliku (goni z miotłą),
+// przechodzień oraz pies na łańcuchu. Proste maszyny stanów + omijanie przeszkód promieniem.
+import * as THREE from 'three';
+import { RAPIER, G_WORLD, cg, QF } from './physics.js';
+
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = (a) => a[(Math.random() * a.length) | 0];
+function angDiff(a, b) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; }
+const M = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
+const sph = new THREE.SphereGeometry(1, 14, 10), box = new THREE.BoxGeometry(1, 1, 1);
+const _v = new THREE.Vector3();
+
+function part(geo, mat, parent, sx, sy, sz, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
+}
+
+function humanMesh(c) {
+  const g = new THREE.Group(), skin = M(c.skin || 0xe8b58f), shirt = M(c.shirt), pants = M(c.pants), hair = M(c.hair);
+  const torso = new THREE.Group(); torso.position.y = 0.95; g.add(torso);
+  part(new THREE.CapsuleGeometry(0.19, 0.42, 4, 12), shirt, torso, 1, 1, 0.8, 0, 0.28, 0);
+  const head = new THREE.Group(); head.position.y = 0.74; torso.add(head);
+  part(sph, skin, head, 0.12, 0.135, 0.125); part(sph, hair, head, 0.125, 0.1, 0.13, 0, 0.055, -0.015);
+  part(sph, skin, head, 0.02, 0.02, 0.03, 0, -0.01, 0.12);
+  const limb = (mat, len, r, x, y, parent) => { const p = new THREE.Group(); p.position.set(x, y, 0); parent.add(p); part(new THREE.CapsuleGeometry(r, len, 3, 8), mat, p, 1, 1, 1, 0, -len / 2 - r * 0.5, 0); return p; };
+  const arms = [limb(shirt, 0.5, 0.055, -0.25, 0.52, torso), limb(shirt, 0.5, 0.055, 0.25, 0.52, torso)];
+  const legs = [limb(pants, 0.72, 0.075, -0.1, 0.95, g), limb(pants, 0.72, 0.075, 0.1, 0.95, g)];
+  // miotła (widoczna tylko w pogoni)
+  const broom = new THREE.Group(); broom.position.set(0, -0.55, 0.05); arms[1].add(broom); broom.visible = false;
+  part(new THREE.CylinderGeometry(0.015, 0.015, 1.3, 6), M(0xb08a5a), broom, 1, 1, 1, 0, -0.2, 0.3).rotation.x = Math.PI / 2 - 0.5;
+  part(box, M(0xd9b24a), broom, 0.3, 0.16, 0.06, 0, -0.52, 0.86);
+  return { g, torso, head, arms, legs, broom };
+}
+
+function dogMesh() {
+  const g = new THREE.Group(), fur = M(0x7a5230), dark = M(0x4a301c), light = M(0xc9a070);
+  const body = new THREE.Group(); body.position.y = 0.42; g.add(body);
+  part(new THREE.CapsuleGeometry(0.17, 0.5, 4, 10), fur, body, 1, 1, 1).rotation.x = Math.PI / 2;
+  const head = new THREE.Group(); head.position.set(0, 0.2, 0.42); body.add(head);
+  part(sph, fur, head, 0.15, 0.14, 0.16); part(box, light, head, 0.12, 0.1, 0.18, 0, -0.04, 0.17); part(sph, dark, head, 0.035, 0.03, 0.03, 0, 0, 0.27);
+  for (const sx of [-1, 1]) { part(box, dark, head, 0.06, 0.14, 0.03, sx * 0.12, 0.02, -0.02).rotation.z = sx * 0.4; part(sph, M(0x15110e), head, 0.022, 0.022, 0.015, sx * 0.07, 0.05, 0.13); }
+  const tail = new THREE.Group(); tail.position.set(0, 0.12, -0.4); body.add(tail); part(new THREE.CapsuleGeometry(0.03, 0.26, 3, 6), fur, tail, 1, 1, 1, 0, 0.14, -0.05).rotation.x = -0.5;
+  const legs = [];
+  for (const [x, z] of [[-0.12, 0.26], [0.12, 0.26], [-0.12, -0.26], [0.12, -0.26]]) { const p = new THREE.Group(); p.position.set(x, 0.38, z); g.add(p); part(new THREE.CapsuleGeometry(0.045, 0.28, 3, 6), fur, p, 1, 1, 1, 0, -0.18, 0); legs.push(p); }
+  part(box, M(0xc0392b), body, 0.36, 0.05, 0.05, 0, 0.1, 0.3); // obroża
+  return { g, body, head, tail, legs };
+}
+
+class Agent {
+  constructor(world, scene, x, z, r, h) {
+    this.world = world; this.pos = new THREE.Vector3(x, 0, z); this.yaw = 0; this.speed = 0; this.phase = 0;
+    this.r = r; this.h = h; this.avoid = 0; this.avoidT = 0; this.state = 'idle'; this.t = 0;
+    this.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(x, h / 2, z));
+    this.collider = world.createCollider(RAPIER.ColliderDesc.capsule(Math.max(0.01, h / 2 - r), r).setCollisionGroups(cg(G_WORLD, 0xffff)), this.body);
+  }
+  dist(p) { return Math.hypot(p.x - this.pos.x, p.z - this.pos.z); }
+  face(p, dt, rate = 8) { this.yaw += angDiff(this.yaw, Math.atan2(p.x - this.pos.x, p.z - this.pos.z)) * Math.min(1, dt * rate); }
+  clear(dir, len) {
+    const hit = this.world.castRay(new RAPIER.Ray({ x: this.pos.x, y: 0.45, z: this.pos.z }, { x: Math.sin(dir), y: 0, z: Math.cos(dir) }), len, true, QF.NO_DYNAMIC | QF.NO_KINEMATIC | QF.NO_SENSORS);
+    return !hit;
+  }
+  /** Idź w stronę punktu, omijając stałe przeszkody. Zwraca odległość do celu. */
+  goto(p, dt, maxSpeed, stopAt = 0.15) {
+    const d = this.dist(p);
+    let want = d > stopAt ? maxSpeed : 0;
+    let dir = Math.atan2(p.x - this.pos.x, p.z - this.pos.z);
+    if (want > 0) {
+      this.avoidT -= dt;
+      if (this.avoidT <= 0) {
+        this.avoid = 0;
+        const look = Math.min(d, 0.9 + this.r);
+        if (!this.clear(dir, look)) {
+          const order = Math.random() < 0.5 ? [1, -1] : [-1, 1];
+          for (const a of [0.7, 1.25, 1.9]) { let found = false; for (const s of order) if (this.clear(dir + s * a, look)) { this.avoid = s * a; found = true; break; } if (found) break; }
+          this.avoidT = 0.45;
+        }
+      }
+      dir += this.avoid;
+      this.yaw += angDiff(this.yaw, dir) * Math.min(1, dt * 9);
+    }
+    this.speed += (want - this.speed) * Math.min(1, dt * 8);
+    this.pos.x += Math.sin(this.yaw) * this.speed * dt; this.pos.z += Math.cos(this.yaw) * this.speed * dt;
+    this.phase += this.speed * dt;
+    return d;
+  }
+  halt(dt) { this.speed += (0 - this.speed) * Math.min(1, dt * 10); }
+  sync() { this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.h / 2 + 0.02, z: this.pos.z }); }
+}
+
+class Human extends Agent {
+  constructor(world, scene, x, z, name, colors) {
+    super(world, scene, x, z, 0.22, 1.7);
+    this.name = name; const m = humanMesh(colors); Object.assign(this, { mesh: m.g, torso: m.torso, head: m.head, arms: m.arms, legs: m.legs, broom: m.broom });
+    scene.add(this.mesh); this.home = new THREE.Vector3(x, 0, z); this.homeYaw = 0;
+    this.crouch = 0; this.crouchT = 0; this.sitT = 0; this.sit = 0; this.swing = 0; this.lookAt = null; this.sayCd = 0;
+  }
+  render(dt) {
+    this.crouch += (this.crouchT - this.crouch) * Math.min(1, dt * 6); this.sit += (this.sitT - this.sit) * Math.min(1, dt * 6);
+    this.swing = Math.max(0, this.swing - dt * 2.5);
+    const g = this.mesh; g.position.copy(this.pos); g.rotation.y = this.yaw;
+    const sw = Math.sin(this.phase * 4.2) * Math.min(1, this.speed / 1.2) * 0.6;
+    const low = 0.42 * this.crouch + 0.4 * this.sit;
+    this.torso.position.y = 0.95 - low; this.torso.rotation.x = 0.75 * this.crouch + Math.min(0.25, this.speed * 0.04);
+    for (let i = 0; i < 2; i++) {
+      const s = i ? -1 : 1;
+      this.legs[i].position.y = 0.95 - low; this.legs[i].rotation.x = s * sw - 1.45 * this.sit - 1.2 * this.crouch * (i ? 0.2 : 1);
+      this.legs[i].scale.y = 1 - 0.45 * this.crouch;
+      this.arms[i].rotation.x = -s * sw * 0.8 - (i === 1 ? 1.2 * this.crouch + Math.sin(this.swing * Math.PI) * 2.2 + (this.broom.visible ? 0.9 : 0) : 0.3 * this.crouch);
+    }
+    if (this.lookAt) { const d = angDiff(this.yaw, Math.atan2(this.lookAt.x - this.pos.x, this.lookAt.z - this.pos.z)); this.head.rotation.y += (THREE.MathUtils.clamp(d, -1.1, 1.1) - this.head.rotation.y) * Math.min(1, dt * 6); this.head.rotation.x = 0.35; }
+    else { this.head.rotation.y *= 1 - Math.min(1, dt * 4); this.head.rotation.x *= 1 - Math.min(1, dt * 4); }
+  }
+}
+
+class Dog extends Agent {
+  constructor(world, scene, post, radius) {
+    super(world, scene, post.x - 0.8, post.z + 0.3, 0.24, 0.6);
+    const m = dogMesh(); Object.assign(this, { mesh: m.g, bodyG: m.body, head: m.head, tail: m.tail, legs: m.legs }); scene.add(this.mesh);
+    this.post = post; this.radius = radius; this.rest = this.pos.clone(); this.state = 'sleep'; this.lie = 1; this.bark = 0; this.name = 'Burek';
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0], 3));
+    this.chain = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0x555555 })); this.chain.frustumCulled = false; scene.add(this.chain);
+  }
+  /** Punkt docelowy przycięty do długości łańcucha. */
+  leash(p, out) {
+    out.set(p.x, 0, p.z); const dx = p.x - this.post.x, dz = p.z - this.post.z, d = Math.hypot(dx, dz), R = this.radius - 0.3;
+    if (d > R) out.set(this.post.x + dx / d * R, 0, this.post.z + dz / d * R);
+    return out;
+  }
+  render(dt, time) {
+    const lieT = this.state === 'sleep' ? 1 : 0; this.lie += (lieT - this.lie) * Math.min(1, dt * 5); this.bark = Math.max(0, this.bark - dt * 4);
+    const g = this.mesh; g.position.copy(this.pos); g.rotation.y = this.yaw;
+    this.bodyG.position.y = 0.42 - 0.24 * this.lie + Math.abs(Math.sin(this.phase * 5)) * 0.04 * Math.min(1, this.speed / 3);
+    const sw = Math.sin(this.phase * 5) * Math.min(1, this.speed / 2) * 0.9;
+    this.legs.forEach((l, i) => { l.rotation.x = (i % 3 === 0 ? sw : -sw) + (i < 2 ? -1.4 : 1.4) * this.lie; l.position.y = 0.38 - 0.22 * this.lie; });
+    this.head.rotation.x = -0.5 * this.bark + 0.5 * this.lie; this.head.position.y = 0.2 - 0.12 * this.lie;
+    this.tail.rotation.z = this.state === 'sleep' ? 0 : Math.sin(time * (this.state === 'chase' ? 16 : 7)) * 0.6;
+    const a = this.chain.geometry.attributes.position; a.setXYZ(0, this.post.x, 0.5, this.post.z); a.setXYZ(1, this.pos.x, 0.5 - 0.2 * this.lie, this.pos.z); a.needsUpdate = true;
+  }
+}
+
+export class Npcs {
+  /** api: { say(agent,text,sec), toast(text), sound, hunt, bowl } */
+  constructor(scene, world, cat, hunt, api) {
+    this.scene = scene; this.world = world; this.cat = cat; this.hunt = hunt; this.api = api; this.events = [];
+    this.stats = { pets: 0, fed: 0, shooed: 0, bitten: 0, stolen: 0, dogSlaps: 0 };
+    const WG = cg(G_WORLD, 0xffff);
+    // kociara przy domku + miska na zewnątrz
+    this.basia = new Human(world, scene, 8.7, 6.4, 'Pani Basia', { shirt: 0xc86a8a, pants: 0x4a5a78, hair: 0x9a9a9a }); this.basia.homeYaw = -Math.PI / 2;
+    this.bowlPos = new THREE.Vector3(9.25, 0, 3.5);
+    const bw = part(new THREE.CylinderGeometry(0.12, 0.1, 0.05, 16), M(0x3f6fb5), scene, 1, 1, 1, this.bowlPos.x, 0.025, this.bowlPos.z); bw.receiveShadow = true;
+    this.bowlFood = part(new THREE.CylinderGeometry(0.095, 0.095, 0.02, 14), M(0x8a5a3a), scene, 1, 1, 1, this.bowlPos.x, 0.05, this.bowlPos.z); this.bowlFood.visible = false;
+    this.bowlFull = false; this.feedCd = 0;
+    // zrzęda przy stoliku kawiarnianym + kiełbasa na talerzu
+    this.zenek = new Human(world, scene, -7.85, 3, 'Pan Zenek', { shirt: 0x5d7a4a, pants: 0x3a3a3a, hair: 0x3b2a1a }); this.zenek.homeYaw = Math.PI / 2; this.zenek.yaw = Math.PI / 2;
+    this.zenek.state = 'sit'; this.zenek.sitT = 1; this.anger = 0; this.sausage = null; this.sausageCd = 0; this.onTableT = 0;
+    this.table = new THREE.Vector3(-7, 0.73, 3);
+    // przechodzień
+    this.marek = new Human(world, scene, -10.5, 9, 'Przechodzień', { shirt: 0x4a78b5, pants: 0x6a5a48, hair: 0xd9b24a });
+    this.route = [new THREE.Vector3(-10.5, 0, 9), new THREE.Vector3(7, 0, 10), new THREE.Vector3(7.5, 0, -2), new THREE.Vector3(-10, 0, -2.6)]; this.routeI = 1; this.marek.state = 'walk';
+    this.humans = [this.basia, this.zenek, this.marek];
+    // pies na łańcuchu przy budzie
+    const post = new THREE.Vector3(18, 0, -10);
+    part(box, M(0x8a5a3a), scene, 1.1, 0.85, 1.3, 19.5, 0.425, -10); part(box, M(0x9a5b4a), scene, 1.3, 0.12, 1.5, 19.5, 0.9, -10);
+    world.createCollider(RAPIER.ColliderDesc.cuboid(0.55, 0.48, 0.65).setTranslation(19.5, 0.48, -10).setCollisionGroups(WG));
+    part(new THREE.CylinderGeometry(0.04, 0.04, 0.6, 8), M(0x555555), scene, 1, 1, 1, post.x, 0.3, post.z);
+    this.dog = new Dog(world, scene, post, 8);
+    this.agents = [...this.humans, this.dog];
+    this._t = new THREE.Vector3();
+  }
+
+  say(a, text, sec = 2) { this.api.say(a, text, sec); }
+  /** Kot dostaje miotłą albo od psa: odlatuje, gubi zdobycz. */
+  shove(from, power, up) {
+    const c = this.cat; let dx = c.pos.x - from.x, dz = c.pos.z - from.z; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+    if (this.hunt.held) this.hunt.drop();
+    c.busy = null; c.mode = 'air'; c.grounded = false; c.ballistic = false; c.pouncing = false; c.sinceGround = 1; c.stalk = false;
+    c.vel.set(dx * power, up, dz * power); c.events.push({ type: 'shoved' });
+  }
+  /** Co kot może zrobić przy misce. */
+  prompt() { return this.bowlFull && !this.cat.busy && this.cat.grounded && this.cat.pos.distanceTo(this.bowlPos) < 0.55 ? 'bowl' : null; }
+  eatBowl() { if (this.prompt() !== 'bowl') return false; this.cat.startBusy('eat', 3); this.cat.yaw = Math.atan2(this.bowlPos.x - this.cat.pos.x, this.bowlPos.z - this.cat.pos.z); this.eatingBowl = true; return true; }
+
+  update(dt) {
+    const c = this.cat, cp = c.pos;
+    let meow = false, pawHit = null;
+    for (const ev of c.events) {
+      if (ev._npc) continue; ev._npc = true;
+      if (ev.type === 'meow') meow = true;
+      if (ev.type === 'paw') pawHit = ev;
+      if (ev.type === 'busyEnd' && ev.what === 'eat' && this.eatingBowl) { this.eatingBowl = false; if (ev.done) { this.bowlFull = false; this.bowlFood.visible = false; this.stats.fed++; this.api.toast('Najedzony'); } }
+    }
+    this.updateBasia(dt, meow); this.updateZenek(dt, meow, pawHit); this.updateMarek(dt, meow); this.updateDog(dt, meow, pawHit);
+    for (const a of this.agents) a.sync();
+  }
+
+  updateBasia(dt, meow) {
+    const b = this.basia, c = this.cat, d = b.dist(c.pos); b.t -= dt; b.sayCd -= dt; this.feedCd -= dt;
+    b.lookAt = d < 7 ? c.pos : null;
+    const reachable = c.pos.y < 0.6;
+    switch (b.state) {
+      case 'idle':
+        b.crouchT = 0; b.goto(b.home, dt, 1.1, 0.3); if (b.dist(b.home) < 0.35) b.yaw += angDiff(b.yaw, b.homeYaw) * Math.min(1, dt * 3);
+        if ((meow && d < 10) || (d < 1.3 && c.speedH < 1.6 && reachable)) { b.state = 'come'; b.t = 9; this.say(b, pick(['Kici, kici!', 'O, rudzielec!', 'Chodź tu, kotku']), 2); }
+        break;
+      case 'come':
+        if (this.hunt.held && d < 3 && b.sayCd <= 0) { this.say(b, pick(['Fuj! Zabierz to!', 'Co ty mi tu niesiesz?!']), 2.2); b.sayCd = 5; }
+        if (d > 1.0) b.goto(c.pos, dt, 1.5, 0.95); else { b.halt(dt); b.face(c.pos, dt); if (reachable && c.speedH < 1.2) { b.state = 'pet'; b.t = 3.2; this.say(b, pick(['Dobry kotek', 'No już, już', 'Jaki mięciutki']), 2.4); this.events.push({ type: 'purr' }); this.stats.pets++; } }
+        if (b.t <= 0 || d > 14) b.state = 'idle';
+        break;
+      case 'pet':
+        b.halt(dt); b.face(c.pos, dt); b.crouchT = 1;
+        if (d > 1.5) { b.state = 'idle'; b.crouchT = 0; }
+        else if (b.t <= 0) { b.crouchT = 0; if (!this.bowlFull && this.feedCd <= 0) { b.state = 'feed'; b.t = 12; this.say(b, 'Pewnie jesteś głodny', 2); } else b.state = 'idle'; }
+        break;
+      case 'feed': {
+        this._t.set(this.bowlPos.x - 0.5, 0, this.bowlPos.z + 0.25);
+        const dd = b.goto(this._t, dt, 1.4, 0.2);
+        if (dd < 0.3) { b.halt(dt); b.face(this.bowlPos, dt); b.crouchT = 1; if (!b.pouring) { b.pouring = true; b.t = 1.4; } else if (b.t <= 0) { b.pouring = false; b.crouchT = 0; this.bowlFull = true; this.bowlFood.visible = true; this.feedCd = 45; this.say(b, 'Masz, jedz', 2.2); b.state = 'idle'; } }
+        else if (b.t <= 0) { b.pouring = false; b.state = 'idle'; }
+        break;
+      }
+    }
+  }
+
+  updateZenek(dt, meow, pawHit) {
+    const z = this.zenek, c = this.cat, d = z.dist(c.pos); z.t -= dt; z.sayCd -= dt; this.sausageCd -= dt;
+    // kiełbasa na talerzu (odnawia się po jakimś czasie)
+    if ((!this.sausage || !this.hunt.items.includes(this.sausage)) && this.sausageCd <= 0 && z.state === 'sit') { this.sausage = this.hunt.addFood(new THREE.Vector3(-7.15, 0.75, 2.76)); this.sausageWas = true; }
+    const stolen = this.sausage && this.sausage.state !== 'ground' && this.sausageWas;
+    if (stolen) { this.sausageWas = false; this.sausageCd = 50; this.stats.stolen++; }
+    const onTable = Math.abs(c.pos.x - this.table.x) < 0.6 && Math.abs(c.pos.z - this.table.z) < 0.6 && c.pos.y > 0.5 && c.pos.y < 1.2;
+    this.onTableT = onTable ? this.onTableT + dt : 0;
+    z.lookAt = d < 6 ? c.pos : null;
+    switch (z.state) {
+      case 'sit':
+        z.sitT = 1; z.pos.lerp(z.home, Math.min(1, dt * 5)); z.yaw += angDiff(z.yaw, z.homeYaw) * Math.min(1, dt * 4); z.speed = 0;
+        if (this.onTableT > 0.15 && z.sayCd <= 0 && !stolen && this.onTableT < 0.9) { this.say(z, 'Ej! Złaź ze stołu!', 1.6); z.sayCd = 2.5; }
+        if (stolen || this.onTableT > 0.9 || (pawHit && pawHit.hits > 0 && d < 3.5)) {
+          z.state = 'chase'; z.t = 9; z.sitT = 0; z.broom.visible = true; this.stats.shooed++;
+          this.say(z, stolen ? 'Moja kiełbasa! Ty złodzieju!' : pick(['A sio! Sio!', 'Ja ci dam, sierściuchu!']), 2.2);
+        } else if (meow && d < 5 && z.sayCd <= 0) { this.say(z, 'Cicho tam!', 1.5); z.sayCd = 4; }
+        break;
+      case 'chase': {
+        const high = c.pos.y > 1.0;
+        if (z.t > 8.1) { z.halt(dt); z.face(c.pos, dt); } // wstaje od stołu: kot ma chwilę na ucieczkę
+        else if (high) { z.halt(dt); z.face(c.pos, dt); if (z.sayCd <= 0) { this.say(z, pick(['Zejdź no tylko!', 'Jeszcze cię dorwę!']), 2); z.sayCd = 3.5; } }
+        else if (d > 0.95) z.goto(c.pos, dt, 4.3, 0.9);
+        else { z.halt(dt); z.face(c.pos, dt); if (z.swing <= 0) { z.swing = 1; this.shove(z.pos, 5.5, 4.2); this.say(z, 'Paszoł!', 1.2); this.events.push({ type: 'broom' }); z.t = Math.min(z.t, 2.5); } }
+        if (z.t <= 0 || d > 16) { z.state = 'back'; z.broom.visible = false; this.say(z, 'I żebym cię tu więcej nie widział', 2.4); }
+        break;
+      }
+      case 'back':
+        this._t.set(z.home.x - 0.45, 0, z.home.z);
+        if (z.goto(this._t, dt, 1.3, 0.25) < 0.3) { z.state = 'sit'; z.sayCd = 2; this.onTableT = 0; }
+        break;
+    }
+  }
+
+  updateMarek(dt, meow) {
+    const m = this.marek, c = this.cat, d = m.dist(c.pos); m.t -= dt; m.sayCd -= dt;
+    m.lookAt = d < 4 ? c.pos : null;
+    if (m.state === 'walk') {
+      if (d < 0.75 && c.pos.y < 1) m.halt(dt); // nie wchodzi w kota
+      else if (m.goto(this.route[this.routeI], dt, 1.25, 0.4) < 0.5) this.routeI = (this.routeI + 1) % this.route.length;
+      if (d < 2.2 && m.sayCd <= 0) { this.say(m, this.hunt.held ? 'O rany, co on ma w pysku?' : pick(['O, kotek', 'Cześć, rudy', 'Kici kici']), 1.8); m.sayCd = 14; }
+      if (meow && d < 5) { m.state = 'stop'; m.t = 2.2; }
+    } else { m.halt(dt); m.face(c.pos, dt); if (m.t <= 0) m.state = 'walk'; }
+  }
+
+  updateDog(dt, meow, pawHit) {
+    const g = this.dog, c = this.cat, d = g.dist(c.pos); g.t -= dt;
+    const fromPost = Math.hypot(c.pos.x - g.post.x, c.pos.z - g.post.z), inReach = fromPost < g.radius + 0.3, high = c.pos.y - g.pos.y > 0.75;
+    // pacnięcie psa w nos
+    if (pawHit && d < 0.75 && g.state !== 'sleep' && g.state !== 'flinch') { g.state = 'flinch'; g.t = 2.6; this.stats.dogSlaps++; this.events.push({ type: 'yelp' }); this.say(g, 'Auu!', 1.2); }
+    switch (g.state) {
+      case 'sleep':
+        g.speed = 0;
+        if ((d < 5.5 && c.noise > 0.25) || d < 2.2 || (meow && d < 11)) { g.state = 'alert'; g.t = 0.7; g.bark = 1; this.events.push({ type: 'bark' }); this.say(g, 'Hau!', 1); }
+        break;
+      case 'alert': g.halt(dt); g.face(c.pos, dt, 10); if (g.t <= 0) { g.state = 'chase'; g.t = 10; g.lostT = 0; } break;
+      case 'chase': {
+        const tgt = g.leash(c.pos, this._t);
+        const dd = g.goto(tgt, dt, 6.4, 0.35);
+        if (dd < 0.5) { g.halt(dt); g.face(c.pos, dt, 10); }
+        if (g.barkT === undefined || (g.barkT -= dt) <= 0) { g.barkT = rnd(0.5, 1.1); g.bark = 1; this.events.push({ type: 'bark' }); if (Math.random() < 0.5) this.say(g, pick(['Hau! Hau!', 'Wrrr!']), 0.9); }
+        if (d < 0.62 && !high && g.t < 9.6) { this.shove(g.pos, 6.5, 5); this.stats.bitten++; this.events.push({ type: 'bite' }); this.api.toast('Burek cię dopadł!'); g.state = 'guard'; g.t = 2.5; }
+        g.lostT = (!inReach || high) ? g.lostT + dt : 0;
+        if (g.lostT > 5 || g.t <= -8) { g.state = 'return'; }
+        break;
+      }
+      case 'guard': g.halt(dt); g.face(c.pos, dt, 8); if (g.t <= 0) g.state = inReach && !high ? 'chase' : 'return'; if (g.state === 'chase') { g.t = 8; g.lostT = 0; } break;
+      case 'flinch': { // odskakuje i skomle
+        const ax = g.pos.x - c.pos.x, az = g.pos.z - c.pos.z, al = Math.hypot(ax, az) || 1;
+        g.goto(g.leash(this._t.set(g.pos.x + ax / al * 3, 0, g.pos.z + az / al * 3), this._t), dt, 4.5, 0.2);
+        if (g.t <= 0) { g.state = 'guard'; g.t = 1.5; }
+        break;
+      }
+      case 'return':
+        if (g.goto(g.rest, dt, 2.2, 0.25) < 0.3) { g.state = 'sleep'; g.yaw += 0; }
+        if (d < 3 && inReach && !high) { g.state = 'chase'; g.t = 8; g.lostT = 0; }
+        break;
+    }
+    // łańcuch: pies nie wyjdzie poza promień
+    const px = g.pos.x - g.post.x, pz = g.pos.z - g.post.z, pd = Math.hypot(px, pz);
+    if (pd > g.radius) { g.pos.x = g.post.x + px / pd * g.radius; g.pos.z = g.post.z + pz / pd * g.radius; }
+  }
+
+  render(dt, time) { for (const h of this.humans) h.render(dt); this.dog.render(dt, time); }
+}

@@ -1,12 +1,12 @@
 {
   "name": "rudy",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Rudy: symulator kota w przeglądarce (three.js + Rapier)",
   "type": "module",
   "scripts": {
     "start": "node tools/serve.mjs 8123",
-    "test": "node tools/run.mjs tools/scenariusze/v03.mjs"
+    "test": "node tools/run.mjs tools/scenariusze/v04.mjs"
   },
   "devDependencies": {
     "puppeteer-core": "*"

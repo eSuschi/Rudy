@@ -139,3 +139,6 @@ button.round { pointer-events: auto; position: absolute; right: 12px; top: 10px;
 #prompt { position: absolute; left: 50%; bottom: 9%; transform: translateX(-50%); background: rgba(43,26,15,.78); color: var(--cream); font-size: 16px; padding: 4px 14px; border-radius: 999px; opacity: 0; transition: opacity .2s; white-space: nowrap; }
 #prompt.on { opacity: 1; }
 #tb-eat { right: calc(26px + 190px * var(--ts)); bottom: calc(18px + 60px * var(--ts)); width: calc(70px * var(--ts)); height: calc(70px * var(--ts)); }
+
+.npc-bubble { position: absolute; left: 0; top: 0; display: none; background: #fff; color: var(--ink); font-weight: 700; font-size: 16px; padding: 3px 12px; border-radius: 14px 14px 14px 3px; box-shadow: 0 3px 0 rgba(0,0,0,.2); white-space: nowrap; opacity: 0; transition: opacity .2s; will-change: transform; }
+.npc-bubble.on { opacity: 1; }

@@ -10,6 +10,7 @@ import { TouchControls } from './touch.js';
 import { PreyManager } from './prey.js';
 import { Focus } from './focus.js';
 import { Hunt } from './hunt.js';
+import { Npcs } from './npc.js';
 import { Sound } from './audio.js';
 import { Settings } from './settings.js';
 import { UI } from './ui.js';
@@ -56,6 +57,14 @@ async function start(saved = {}) {
   const focus = new Focus(camera, { soft: $('t-soft'), lock: $('t-lock') });
   const sound = new Sound();
   const hunt = new Hunt(scene, world, cat, rig, prey);
+  // dymki nad głowami mieszkańców
+  const bubbles = new Map();
+  function npcSay(agent, text, sec) {
+    let b = bubbles.get(agent);
+    if (!b) { const el = document.createElement('div'); el.className = 'npc-bubble'; $('hud').appendChild(el); b = { el, t: 0 }; bubbles.set(agent, b); }
+    b.el.textContent = text; b.t = sec; b.el.classList.add('on');
+  }
+  const npcs = new Npcs(scene, world, cat, hunt, { say: npcSay, toast: (t) => ui.toast(t) });
   world.step(); // pierwsze ułożenie świata
 
   if (saved && typeof saved.x === 'number') { cat.teleport(new THREE.Vector3(saved.x, saved.y, saved.z), saved.yaw); prey.caught = saved.caught | 0; camRig.snapBehind(cat.yaw); }
@@ -149,6 +158,8 @@ async function start(saved = {}) {
     { pc: `Podejdź po cichu, najlepiej od tyłu. Gdy znacznik zrobi się zielony: ${K('lewy przycisk')}.`, tc: 'Podejdź po cichu, najlepiej od tyłu. Gdy znacznik zrobi się zielony: <b>Skok!</b>', done: () => prey.caught >= 1 },
     { pc: `Kot trzyma zdobycz w pysku. ${K('E')}: zjedz. ${K('lewy przycisk')}: podrzuć, potem pacaj łapą.`, tc: 'Kot trzyma zdobycz w pysku. <b>Jedz</b> albo <b>Rzuć</b> i pacaj łapą.', done: () => hunt.eaten >= 1 || hunt.items.some((i) => i.state !== 'mouth' && i.state !== 'pinned') },
     { pc: `Bez celu ${K('lewy przycisk')} to pacnięcie łapą. Zrzuć coś ze stołu. ${K('F')}: miau.`, tc: '<b>Łapa</b> zrzuca rzeczy. Wskocz na stół i sprawdź. <b>Miau</b> też działa.', done: () => cat.stats.paws >= 2 },
+    { pc: `Pani Basia przy domku kocha koty. Podejdź powoli albo zamiaucz (${K('F')}). Pogłaszcze i nasypie do miski.`, tc: 'Pani Basia przy domku kocha koty. Podejdź powoli albo użyj <b>Miau</b>. Pogłaszcze i nasypie do miski.', done: () => npcs.stats.pets >= 1 },
+    { pc: 'Pan Zenek pilnuje kiełbasy na stoliku. Burek śpi przy budzie. Sprawdź, co się stanie.', tc: 'Pan Zenek pilnuje kiełbasy na stoliku. Burek śpi przy budzie. Sprawdź, co się stanie.', done: () => npcs.stats.shooed + npcs.stats.bitten + npcs.stats.dogSlaps + npcs.stats.stolen >= 1 },
     { pc: 'To wszystko. Zostaw kota w spokoju, a sam się umyje i położy. Plac jest twój.', tc: 'To wszystko. Zostaw kota w spokoju, a sam się umyje i położy. Plac jest twój.', done: () => (tipDone += 1 / 60) > 8 },
   ];
   function updateTips() {
@@ -198,8 +209,9 @@ async function start(saved = {}) {
       if (s.pressed.has('lock')) focus.toggleLock(prey.targets(), cat);
       if (s.pressed.has('next')) focus.next(prey.targets(), cat);
       if (s.pressed.has('meow')) cat.meow(1);
-      if (s.pressed.has('interact')) hunt.interact();
-      if (s.pressed.has('paw') && cat.mode !== 'charge' && !cat.busy) {
+      if (s.pressed.has('interact')) { if (!npcs.eatBowl()) hunt.interact(); }
+      if (s.pressed.has('paw') && hunt.struggle) hunt.slam();
+      else if (s.pressed.has('paw') && cat.mode !== 'charge' && !cat.busy) {
         if (hunt.carrying) hunt.toss();
         const t = focus.locked;
         if (t && t.targetable && cat.canPounce(t.pos)) { prey.reactToPounce(t); cat.pounce(t); }
@@ -211,6 +223,7 @@ async function start(saved = {}) {
     prey.update(SIM_DT, cat);
     for (const ev of prey.events) if (ev.type === 'caught' && !ev._h) { ev._h = true; hunt.onCatch(ev.prey, ev.inFlight); }
     hunt.update(SIM_DT);
+    npcs.update(SIM_DT);
     world.step();
     level.sync();
   }
@@ -238,7 +251,15 @@ async function start(saved = {}) {
     rig.pinning = !!(hunt.held && hunt.held.state === 'pinned'); rig.noRest = !!hunt.held;
     if (cat.busy && hunt.held) look = null;
     rig.update(dt, cat, rpos, ryaw, look, world);
-    prey.render(dt); hunt.render(dt, performance.now() / 1000);
+    prey.render(dt); hunt.render(dt, performance.now() / 1000); npcs.render(dt, performance.now() / 1000);
+    for (const [a, b] of bubbles) {
+      if (b.t <= 0) continue;
+      b.t -= dt; if (b.t <= 0) { b.el.classList.remove('on'); continue; }
+      _v.set(a.pos.x, a.pos.y + a.h + 0.25, a.pos.z).project(camera);
+      const vis = _v.z < 1 && playing;
+      b.el.style.display = vis ? 'block' : 'none';
+      if (vis) b.el.style.transform = `translate(calc(${(_v.x * 0.5 + 0.5) * innerWidth}px - 50%), calc(${(-_v.y * 0.5 + 0.5) * innerHeight}px - 100%))`;
+    }
 
     // zdarzenia -> dźwięk i komunikaty
     for (const ev of cat.events) {
@@ -247,6 +268,7 @@ async function start(saved = {}) {
       else if (ev.type === 'paw') sound.paw();
       else if (ev.type === 'meow') { sound.meow(ev.strength); ui.say(); }
       else if (ev.type === 'climb') sound.blip(420, 0.06, 'triangle', 0.07, 1.4);
+      else if (ev.type === 'shoved') sound.hiss();
     }
     cat.events.length = 0;
     for (const ev of prey.events) {
@@ -260,12 +282,23 @@ async function start(saved = {}) {
       else if (ev.type === 'tear') sound.blip(240, 0.06, 'sawtooth', 0.04, 0.5);
       else if (ev.type === 'toss' || ev.type === 'take') sound.paw();
       else if (ev.type === 'eaten') { sound.blip(520, 0.12, 'triangle', 0.1, 1.3); ui.toast('Zjedzone'); }
+      else if (ev.type === 'struggle') { sound.flee(); ui.toast('Wyrywa się! Dociśnij łapą', 1.6); }
+      else if (ev.type === 'slam') { sound.paw(); cat.events.push({ type: 'slap' }); }
+      else if (ev.type === 'escaped') { sound.flee(); ui.setCaught(prey.caught); ui.toast(ev.kind === 'mouse' ? 'Mysz się wyrwała!' : 'Wyrwał się i odleciał!'); }
     }
     hunt.events.length = 0;
+    for (const ev of npcs.events) {
+      if (ev.type === 'purr') sound.purr();
+      else if (ev.type === 'bark') sound.bark();
+      else if (ev.type === 'yelp') sound.blip(900, 0.25, 'triangle', 0.12, 0.5);
+      else if (ev.type === 'broom') sound.blip(140, 0.12, 'square', 0.1, 0.5);
+    }
+    npcs.events.length = 0;
     // podpowiedź, co zrobić ze zdobyczą
-    const pr = playing ? hunt.prompt() : null;
-    ui.prompt(pr === 'eat' ? (wantTouch() ? '' : 'E: zjedz · lewy przycisk: podrzuć') : pr === 'take' ? (wantTouch() ? '' : 'E: weź w pysk · lewy przycisk: pacnij') : cat.busy === 'eat' && !wantTouch() ? 'Spacja: zostaw' : '');
-    const eb = $('tb-eat'); const showEat = wantTouch() && !!pr;
+    const st = hunt.struggle;
+    const pr = !playing ? null : st ? 'hold' : npcs.prompt() || hunt.prompt();
+    ui.prompt(pr === 'hold' ? `Wyrywa się! ${wantTouch() ? 'Trzymaj!' : 'Lewy przycisk'}  ${'■'.repeat(Math.round(st.esc * 8)).padEnd(8, '□')}` : pr === 'bowl' ? (wantTouch() ? '' : 'E: jedz z miski') : pr === 'eat' ? (wantTouch() ? '' : 'E: zjedz · lewy przycisk: podrzuć') : pr === 'take' ? (wantTouch() ? '' : 'E: weź w pysk · lewy przycisk: pacnij') : cat.busy === 'eat' && !wantTouch() ? 'Spacja: zostaw' : '');
+    const eb = $('tb-eat'); const showEat = wantTouch() && !!pr && pr !== 'hold';
     if (eb.classList.contains('hidden') === showEat) eb.classList.toggle('hidden', !showEat);
     if (showEat) { const tx = pr === 'eat' ? 'Jedz' : 'Weź'; if (eb.textContent !== tx) eb.textContent = tx; }
 
@@ -288,7 +321,7 @@ async function start(saved = {}) {
     // przyciski dotykowe: stan
     if (wantTouch() && playing) {
       const pawBtn = $('tb-paw'); const go = focus.inRange && !hunt.carrying;
-      pawBtn.classList.toggle('go', go); const ptx = go ? 'Skok!' : hunt.carrying ? 'Rzuć' : 'Łapa'; if (pawBtn.textContent !== ptx) pawBtn.textContent = ptx;
+ const ptx = hunt.struggle ? 'Trzymaj!' : go ? 'Skok!' : hunt.carrying ? 'Rzuć' : 'Łapa'; pawBtn.classList.toggle('go', go || !!hunt.struggle); if (pawBtn.textContent !== ptx) pawBtn.textContent = ptx;
       touch.setLatched('stalk', cat.stalk);
       $('tb-lock').classList.toggle('latched', !!focus.locked);
     }
@@ -337,7 +370,7 @@ async function start(saved = {}) {
 
   // narzędzia do testów automatycznych
   window.__rudy = {
-    THREE, cat, rig, camRig, input, focus, prey, hunt, level, world, settings, ui, TUNE, renderer, scene, camera,
+    THREE, cat, rig, camRig, input, focus, prey, hunt, npcs, level, world, settings, ui, TUNE, renderer, scene, camera,
     get state() { return state; }, startGame, pause,
     /** Wykonaj n kroków symulacji; rysuj tylko ostatnią klatkę. */
     advance(n, draw = true) { for (let i = 0; i < n; i++) { handleMenuKeys(); tick(); render(SIM_DT, 1, draw && i === n - 1); } },

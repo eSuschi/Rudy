@@ -39,6 +39,24 @@ export class Sound {
     g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.02);
   }
+  noise(dur, freq, q, gain) {
+    if (!this.ensure() || this.volume <= 0) return;
+    const c = this.ctx, t = c.currentTime, n = Math.floor(c.sampleRate * dur), buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    const src = c.createBufferSource(); src.buffer = buf; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+    const g = c.createGain(); g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f); f.connect(g); g.connect(this.master); src.start(t);
+  }
+  hiss() { this.noise(0.45, 5200, 1.2, 0.3); }
+  bark() { this.blip(330, 0.11, 'square', 0.13, 0.55); this.noise(0.1, 900, 1, 0.12); }
+  purr() {
+    if (!this.ensure() || this.volume <= 0) return;
+    const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain(), l = c.createOscillator(), lg = c.createGain();
+    o.type = 'sawtooth'; o.frequency.value = 52; l.frequency.value = 24; lg.gain.value = 0.09; g.gain.value = 0.1;
+    l.connect(lg); lg.connect(g.gain); const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 260;
+    o.connect(f); f.connect(g); g.connect(this.master); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.1, t + 0.4); g.gain.setValueAtTime(0.1, t + 2.6); g.gain.linearRampToValueAtTime(0.0001, t + 3.2);
+    o.start(t); l.start(t); o.stop(t + 3.3); l.stop(t + 3.3);
+  }
   land(impact) { this.blip(120, 0.12, 'sine', Math.min(0.35, 0.06 + impact * 0.02), 0.45); }
   jump() { this.blip(260, 0.1, 'triangle', 0.06, 1.8); }
   paw() { this.blip(700, 0.05, 'triangle', 0.08, 0.4); }

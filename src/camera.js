@@ -59,7 +59,7 @@ export class CameraRig {
     const want = opts.menu ? 2.4 : this.dist;
     let allowed = want;
     const hit = this.world.castShape(this.pivot, { x: 0, y: 0, z: 0, w: 1 }, dir, this.ball, 0, want, true,
-      QF.NO_DYNAMIC | QF.NO_SENSORS, undefined, cat.collider);
+      QF.NO_DYNAMIC | QF.NO_KINEMATIC | QF.NO_SENSORS);
     if (hit) allowed = Math.max(0.3, hit.time_of_impact - 0.02);
     if (allowed < this.curDist) this.curDist += (allowed - this.curDist) * (1 - Math.exp(-40 * dt));
     else this.curDist += (allowed - this.curDist) * (1 - Math.exp(-5 * dt));
