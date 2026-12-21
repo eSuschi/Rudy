@@ -91,14 +91,19 @@ export class Hunt {
     return true;
   }
 
-  /** Pacnięcie leżącej zdobyczy. */
+  /** Zabawa łapą: lekkie trącenie, mocniejsze pacnięcie, czasem podbicie w górę. */
   bat(center) {
     let hit = false;
     for (const it of this.items) {
       if (it.state !== 'ground') continue;
-      if (Math.hypot(it.pos.x - center.x, it.pos.z - center.z) < 0.4 && Math.abs(it.pos.y - this.cat.pos.y) < 0.5) {
-        const f = this.cat.forward, s = (Math.random() - 0.5) * 2;
-        it.state = 'thrown'; it.vel.set(f.x * 2.6 + f.z * s, 1.8, f.z * 2.6 - f.x * s); it.spin = 10; hit = true;
+      if (Math.hypot(it.pos.x - center.x, it.pos.z - center.z) < 0.5 && Math.abs(it.pos.y - this.cat.pos.y) < 0.5) {
+        const f = this.cat.forward, s = (Math.random() - 0.5) * 2; this.batN = (this.batN || 0) + 1;
+        const soft = this.cat.stalk, kind = soft ? 0 : this.batN % 3;
+        if (kind === 0) it.vel.set(f.x * 1.2 + f.z * s * 0.4, 0.9, f.z * 1.2 - f.x * s * 0.4);        // trącenie
+        else if (kind === 1) it.vel.set(f.x * 2.8 + f.z * s, 1.6, f.z * 2.8 - f.x * s);               // pacnięcie
+        else it.vel.set(f.x * 0.9 + f.z * s * 0.5, 4.2, f.z * 0.9 - f.x * s * 0.5);                   // podbicie w górę (da się złapać w skoku)
+        it.state = 'thrown'; it.spin = 6 + kind * 5; it.t = Math.min(it.t, 0); hit = true;
+        if (it.kind !== 'food') this.puff(it, 1);
       }
     }
     return hit;

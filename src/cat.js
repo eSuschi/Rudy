@@ -178,7 +178,7 @@ export class Cat {
     for (const col of hit) {
       const b = col.parent(); if (!b) continue;
       const m = Math.min(b.mass(), 2.5);
-      const k = 3.0 * m;
+      const k = (this.stalk ? 1.1 : 3.0) * m; // w skradaniu kot tylko delikatnie trąca
       const dir = new THREE.Vector3(f.x * 0.8 + f.z * 0.45 * side, 0.35, f.z * 0.8 - f.x * 0.45 * side).normalize();
       b.applyImpulse({ x: dir.x * k, y: dir.y * k, z: dir.z * k }, true);
       b.applyTorqueImpulse({ x: (Math.random() - 0.5) * 0.02 * m, y: side * 0.03 * m, z: (Math.random() - 0.5) * 0.02 * m }, true);

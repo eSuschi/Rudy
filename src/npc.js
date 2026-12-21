@@ -270,24 +270,43 @@ export class Npcs {
     const g = this.dog, c = this.cat, d = g.dist(c.pos); g.t -= dt;
     const fromPost = Math.hypot(c.pos.x - g.post.x, c.pos.z - g.post.z), inReach = fromPost < g.radius + 0.3, high = c.pos.y - g.pos.y > 0.75;
     // pacnięcie psa w nos
-    if (pawHit && d < 0.75 && g.state !== 'sleep' && g.state !== 'flinch') { g.state = 'flinch'; g.t = 2.6; this.stats.dogSlaps++; this.events.push({ type: 'yelp' }); this.say(g, 'Auu!', 1.2); }
+    this.threat = (g.state === 'chase' || g.state === 'guard' || g.state === 'standoff') && d < 3.4 ? g : null;
+    g.sulk = Math.max(0, (g.sulk || 0) - dt);
+    if (pawHit && d < 0.95 && g.state !== 'sleep' && g.state !== 'flinch' && g.state !== 'beaten') {
+      this.stats.dogSlaps++; g.slaps = (g.slaps || 0) + 1; this.events.push({ type: 'yelp' });
+      if (g.slaps >= 2) { g.state = 'beaten'; g.slaps = 0; g.sulk = 40; this.say(g, 'Kai, kai, kai!', 1.6); this.api.toast('Burek ma dość'); }
+      else { g.state = 'flinch'; g.t = 2.2; this.say(g, 'Auu!', 1.2); }
+    }
+    // kot stoi przodem i się stawia: pies trzyma dystans i w końcu odpuszcza
+    const facing = Math.abs(angDiff(c.yaw, Math.atan2(g.pos.x - c.pos.x, g.pos.z - c.pos.z))) < 1.0 && c.speedH < 1.6 && c.grounded && !c.busy;
     switch (g.state) {
       case 'sleep':
         g.speed = 0;
-        if ((d < 5.5 && c.noise > 0.25) || d < 2.2 || (meow && d < 11)) { g.state = 'alert'; g.t = 0.7; g.bark = 1; this.events.push({ type: 'bark' }); this.say(g, 'Hau!', 1); }
+        if (g.sulk <= 0 && ((d < 5.5 && c.noise > 0.25) || d < 2.2 || (meow && d < 11))) { g.state = 'alert'; g.t = 0.7; g.bark = 1; this.events.push({ type: 'bark' }); this.say(g, 'Hau!', 1); }
         break;
       case 'alert': g.halt(dt); g.face(c.pos, dt, 10); if (g.t <= 0) { g.state = 'chase'; g.t = 10; g.lostT = 0; } break;
       case 'chase': {
+        if (facing && d < 2.6) { g.state = 'standoff'; g.t = rnd(3.5, 5); this.events.push({ type: 'hiss' }); break; }
         const tgt = g.leash(c.pos, this._t);
-        const dd = g.goto(tgt, dt, 6.4, 0.35);
+        const dd = g.goto(tgt, dt, 6.0, 0.35);
         if (dd < 0.5) { g.halt(dt); g.face(c.pos, dt, 10); }
         if (g.barkT === undefined || (g.barkT -= dt) <= 0) { g.barkT = rnd(0.5, 1.1); g.bark = 1; this.events.push({ type: 'bark' }); if (Math.random() < 0.5) this.say(g, pick(['Hau! Hau!', 'Wrrr!']), 0.9); }
-        if (d < 0.62 && !high && g.t < 9.6) { this.shove(g.pos, 6.5, 5); this.stats.bitten++; this.events.push({ type: 'bite' }); this.api.toast('Burek cię dopadł!'); g.state = 'guard'; g.t = 2.5; }
+        if (d < 0.62 && !high && g.t < 9.6) { this.shove(g.pos, 3.6, 3.2); this.stats.bitten++; this.events.push({ type: 'bite' }); this.api.toast('Burek cię capnął! Odwróć się i pacnij go w nos'); g.state = 'guard'; g.t = 1.8; }
         g.lostT = (!inReach || high) ? g.lostT + dt : 0;
         if (g.lostT > 5 || g.t <= -8) { g.state = 'return'; }
         break;
       }
       case 'guard': g.halt(dt); g.face(c.pos, dt, 8); if (g.t <= 0) g.state = inReach && !high ? 'chase' : 'return'; if (g.state === 'chase') { g.t = 8; g.lostT = 0; } break;
+      case 'standoff': // szczeka z bezpiecznej odległości
+        g.face(c.pos, dt, 10);
+        if (d < 1.35) { const ax = g.pos.x - c.pos.x, az = g.pos.z - c.pos.z, al = Math.hypot(ax, az) || 1; g.goto(g.leash(this._t.set(g.pos.x + ax / al, 0, g.pos.z + az / al), this._t), dt, 2.5, 0.1); } else g.halt(dt);
+        if (g.barkT === undefined || (g.barkT -= dt) <= 0) { g.barkT = rnd(0.6, 1.2); g.bark = 1; this.events.push({ type: 'bark' }); }
+        if (!facing) { g.state = 'chase'; g.t = 8; g.lostT = 0; }
+        else if (g.t <= 0) { g.state = 'return'; g.sulk = 12; this.say(g, 'Wrr…', 1.2); }
+        break;
+      case 'beaten': // zbity: zmyka do budy
+        if (g.goto(g.rest, dt, 5, 0.25) < 0.3) g.state = 'sleep';
+        break;
       case 'flinch': { // odskakuje i skomle
         const ax = g.pos.x - c.pos.x, az = g.pos.z - c.pos.z, al = Math.hypot(ax, az) || 1;
         g.goto(g.leash(this._t.set(g.pos.x + ax / al * 3, 0, g.pos.z + az / al * 3), this._t), dt, 4.5, 0.2);
@@ -296,7 +315,7 @@ export class Npcs {
       }
       case 'return':
         if (g.goto(g.rest, dt, 2.2, 0.25) < 0.3) { g.state = 'sleep'; g.yaw += 0; }
-        if (d < 3 && inReach && !high) { g.state = 'chase'; g.t = 8; g.lostT = 0; }
+        if (d < 3 && inReach && !high && g.sulk <= 0) { g.state = 'chase'; g.t = 8; g.lostT = 0; }
         break;
     }
     // łańcuch: pies nie wyjdzie poza promień

@@ -24,7 +24,7 @@ const TAIL_N = 7, TAIL_SEG = 0.046;
 const GAITS = {
   walk: { off: [0.25, 0.75, 0.0, 0.5], duty: 0.62 },
   trot: { off: [0.0, 0.5, 0.5, 0.0], duty: 0.46 },
-  gallop: { off: [0.5, 0.62, 0.0, 0.12], duty: 0.3 },
+  gallop: { off: [0.5, 0.6, 0.1, 0.0], duty: 0.3 }, // galop rotacyjny: tylna P, tylna L, lot, przednia L, przednia P, lot
 };
 const CLIMB_OFF = [0, 0.5, 0.5, 0];
 
@@ -120,7 +120,7 @@ export class CatRig {
     // stan
     this.phase = 0; this.off = GAITS.walk.off.slice(); this.duty = GAITS.walk.duty;
     this.hipYaw = 0; this.crouch = 0; this.squash = 0; this.pitch = 0; this.air = 0; this.gal = 0;
-    this.sit = 0; this.idleT = 0; this.lie = 0; this.sleep = 0; this.idlePlan = null; this.idleAct = 'none'; this.climb = 0; this.climbPhase = 0;
+    this.eatK = 0; this.arch = 0; this.archT = 0; this.sit = 0; this.idleT = 0; this.lie = 0; this.sleep = 0; this.idlePlan = null; this.idleAct = 'none'; this.climb = 0; this.climbPhase = 0;
     this.headYaw = 0; this.headPitch = 0; this.glance = { yaw: 0, pitch: 0, t: 1 };
     this.blink = { t: 2, v: 0 }; this.earTwitch = [0, 0]; this.earNext = 1.5; this.earFlat = 0;
     this.hunt = 0; this.pawAnim = 1; this.pawLeg = 0; this.time = 0; this.inited = false; this.landSnap = false;
@@ -137,9 +137,9 @@ export class CatRig {
   }
 
   neutralFoot(i, out) {
-    const leg = this.legs[i], s = this.sit;
-    if (leg.front) out.copy(this.Ps).addScaledVector(this.S, leg.side * (0.058 - 0.012 * s - 0.018 * this.lie)).addScaledVector(this.F, 0.012 - 0.02 * s - 0.03 * this.lie);
-    else out.copy(this.Ph).addScaledVector(this.Sh, leg.side * (0.064 + 0.03 * s)).addScaledVector(this.Fh, -0.025 + 0.12 * s);
+    const leg = this.legs[i], s = Math.max(this.sit, this.eatK * 0.8), g = this.gal;
+    if (leg.front) out.copy(this.Ps).addScaledVector(this.S, leg.side * (0.058 - 0.012 * s - 0.018 * this.lie)).addScaledVector(this.F, 0.012 - 0.02 * s - 0.03 * this.lie + 0.03 * g);
+    else out.copy(this.Ph).addScaledVector(this.Sh, leg.side * (0.064 + 0.03 * s)).addScaledVector(this.Fh, -0.025 + 0.12 * s + 0.045 * g);
     return out;
   }
 
@@ -167,12 +167,14 @@ export class CatRig {
 
     // ----- parametry postawy -----
     this.squash = damp(this.squash, 0, 9, dt);
-    const crouchT = charging ? 0.55 + 0.25 * cat.charge : cat.busy === 'eat' ? 0.72 : cat.busy === 'kill' ? 0.5 : cat.stalk ? 0.5 : 0;
+    const crouchT = charging ? 0.55 + 0.25 * cat.charge : cat.busy === 'eat' ? 0.35 : cat.busy === 'kill' ? 0.5 : cat.stalk ? 0.5 : 0;
     this.crouch = damp(this.crouch, crouchT, 12, dt);
     this.air = damp(this.air, air || mantling ? 1 : 0, air ? 22 : 16, dt);
     this.climb = damp(this.climb, climbing ? 1 : 0, 14, dt);
     this.hunt = damp(this.hunt, (cat.stalk || charging || cat.pouncing) ? 1 : 0, 6, dt);
-    this.earFlat = damp(this.earFlat, (cat.sprinting || cat.pouncing) ? 1 : charging ? 0.5 : 0, 8, dt);
+    this.arch = damp(this.arch, this.archT && cat.grounded ? 1 : 0, 9, dt); // koci grzbiet: obrona przed psem
+    this.eatK = damp(this.eatK, cat.busy === 'eat' ? 1 : 0, 7, dt);
+    this.earFlat = damp(this.earFlat, Math.max(this.arch, (cat.sprinting || cat.pouncing) ? 1 : charging ? 0.5 : 0), 8, dt);
     const restful = cat.grounded && cat.mode === 'ground' && speed < 0.05 && !cat.stalk && this.pawAnim >= 1 && !cat.busy && !this.noRest;
     this.idleT = restful ? this.idleT + dt : 0;
     this.sit = damp(this.sit, this.idleT > 2.5 ? 1 : 0, this.idleT > 2.5 ? 4 : 12, dt);
@@ -192,7 +194,7 @@ export class CatRig {
     const sitE = this.sit * (1 - this.lie);
     const killU = cat.busy === 'kill' ? cat.busyU : -1, eating = cat.busy === 'eat';
     this.slapHold = Math.max(0, (this.slapHold || 0) - dt);
-    const hold = eating || (killU >= 0 && !!this.pinning && this.slapHold <= 0); // łapy przyciskają zdobycz
+    const hold = (eating && !!this.pinning) || (killU >= 0 && !!this.pinning && this.slapHold <= 0); // łapy przyciskają zdobycz
     if (!this.inited) this.hipYaw = yaw;
     const hd = angDiff(this.hipYaw, yaw);
     this.hipYaw += hd * (1 - Math.exp(-(speed > 4 || climbing ? 14 : 9) * dt));
@@ -203,9 +205,9 @@ export class CatRig {
     const isGallop = gait === GAITS.gallop;
     const k = 1 - Math.exp(-7 * dt);
     for (let i = 0; i < 4; i++) { let d = gait.off[i] - this.off[i]; if (d > 0.5) d -= 1; if (d < -0.5) d += 1; this.off[i] = (this.off[i] + d * k + 1) % 1; }
-    const dutyT = cat.stalk ? 0.72 : isGallop ? lerp(0.34, 0.22, clamp((speed - 2.5) / 5, 0, 1)) : gait.duty;
+    const dutyT = cat.stalk ? 0.72 : isGallop ? lerp(0.3, 0.18, clamp((speed - 2.5) / 5, 0, 1)) : gait.duty;
     this.duty += (dutyT - this.duty) * k;
-    const stride = cat.stalk ? 0.3 : isGallop ? 0.55 + 0.155 * speed : 0.24 + 0.2 * speed;
+    const stride = cat.stalk ? 0.3 : isGallop ? 0.55 + 0.145 * speed : 0.24 + 0.2 * speed;
     const moving = speed > 0.12 && !air && !mantling && !climbing;
     if (moving) this.phase = (this.phase + speed / stride * dt) % 1;
     this.gal = damp(this.gal, isGallop && moving ? 1 : 0, 8, dt);
@@ -213,7 +215,7 @@ export class CatRig {
 
     // ----- rama ciała -----
     const F = this.F.set(Math.sin(yaw), 0, Math.cos(yaw)), S = this.S.set(Math.cos(yaw), 0, -Math.sin(yaw));
-    const hy = this.hipYaw + 0.8 * this.sleep; // zwinięcie w kłębek
+    const hy = this.hipYaw + 0.8 * this.sleep + 0.45 * this.arch; // zwinięcie w kłębek
     const Fh = this.Fh.set(Math.sin(hy), 0, Math.cos(hy)), Sh = this.Sh.set(Math.cos(hy), 0, -Math.sin(hy));
     const Ps = this.Ps, Ph = this.Ph;
     const fwF = this.fwF, fwH = this.fwH, dn = this.dn; // przód ciała (bark, biodro) i grzbiet
@@ -231,10 +233,11 @@ export class CatRig {
       this.pitch = damp(this.pitch, 0, 14, dt);
     } else {
       fwF.copy(F); fwH.copy(Fh); dn.copy(UP);
-      const bobAmp = moving ? (isGallop ? 0.02 : 0.007) : 0;
+      const bobAmp = moving ? (isGallop ? 0.009 : 0.007) : 0;
       const bob = Math.sin(this.phase * Math.PI * (isGallop ? 2 : 4)) * bobAmp;
       let hgt = STAND * (1 - 0.4 * this.crouch) * (1 - 0.5 * this.squash) + bob + (moving ? 0 : breathe * 0.5);
-      hgt = lerp(hgt, 0.168, sitE); hgt = lerp(hgt, 0.088, this.lie);
+      hgt -= 0.018 * gal; hgt += 0.03 * this.arch;
+      hgt = lerp(hgt, 0.168, sitE); hgt = lerp(hgt, 0.088, this.lie); hgt = lerp(hgt, 0.135, this.eatK);
       this.B.copy(pos); this.B.y += hgt;
       let pitchT = 0;
       if (air) pitchT = clamp(cat.vel.y * 0.055, -0.55, 0.5);
@@ -243,11 +246,13 @@ export class CatRig {
       else {
         const gf = this.ground(world, _a.copy(pos).addScaledVector(F, L), pos.y, cat.collider), gh = this.ground(world, _b.copy(pos).addScaledVector(Fh, -L), pos.y, cat.collider);
         if (gf !== null && gh !== null) pitchT = clamp(Math.atan2(gf - gh, 2 * L), -0.6, 0.6);
-        pitchT += gal * Math.sin(this.phase * Math.PI * 2 + 0.6) * 0.1;
-        pitchT = lerp(pitchT, 0.58, sitE);
+        pitchT += gal * Math.sin(this.phase * Math.PI * 2 + 0.6) * 0.045;
+        pitchT = lerp(pitchT, 0.58, sitE); pitchT = lerp(pitchT, 0.12, this.eatK);
       }
       this.pitch = damp(this.pitch, pitchT, air ? 10 : 14, dt);
-      const flex = gal * Math.sin(this.phase * Math.PI * 2) * 0.022; // wyciąganie i zbieranie w galopie
+      // galop: mało podskoków, za to kręgosłup mocno pracuje (wyciągnięcie w locie, zebranie przed lądowaniem tylnych łap)
+      const gph = Math.sin((this.phase - 0.1) * Math.PI * 2);
+      const flex = gal * gph * 0.045; this.backArch = gal * Math.max(0, -gph) * 0.035 + this.arch * 0.06;
       const sp = Math.sin(this.pitch) * L, len = L + flex - 0.03 * sitE - 0.02 * this.sleep;
       Ps.copy(this.B).addScaledVector(F, len); Ps.y += sp - 0.012 * this.crouch;
       Ph.copy(this.B).addScaledVector(Fh, -len); Ph.y -= sp; Ph.y += 0.02 * this.crouch * (charging ? 1.6 : 0.4);
@@ -348,8 +353,13 @@ export class CatRig {
     }
 
     // ----- IK i ustawienie brył -----
+    const slide = climbing ? 0 : clamp(speed / 2, 0, 1) * (1 - this.air);
     for (let i = 0; i < 4; i++) {
       const leg = this.legs[i];
+      if (slide > 0) { // łopatka i biodro „jadą" za stopą: dłuższy krok bez prostowania nóg na sztywno
+        const fw = leg.front ? fwF : fwH; _a.subVectors(leg.pos, leg.joint);
+        const d = clamp(_a.dot(fw), -0.075, 0.075) * slide; leg.joint.addScaledVector(fw, d * 0.85); leg.joint.y -= Math.abs(d) * 0.25;
+      }
       if (leg.front) {
         _a.copy(leg.pos).addScaledVector(dn, 0.028);
         _x.copy(fwF).multiplyScalar(-1).addScaledVector(S, leg.side * 0.25);
@@ -372,7 +382,7 @@ export class CatRig {
     }
 
     // tułów
-    const mid = _a.addVectors(Ps, Ph).multiplyScalar(0.5).addScaledVector(dn, -0.006 + this.squash * 0.01);
+    const mid = _a.addVectors(Ps, Ph).multiplyScalar(0.5).addScaledVector(dn, -0.006 + this.squash * 0.01 + (climbing ? 0 : this.backArch || 0));
     const br = 1 + breathe * 3;
     this.chest.position.copy(Ps); this.chest.scale.set(0.074 * br, 0.078 * br, 0.08);
     this.hips.position.copy(Ph); this.hips.scale.set(0.072, 0.074, 0.078);
@@ -393,13 +403,15 @@ export class CatRig {
     // ----- głowa -----
     const hp = this.headPos.copy(Ps).addScaledVector(fwF, 0.088 + 0.035 * this.crouch + 0.02 * this.earFlat - 0.03 * this.sit)
       .addScaledVector(dn, 0.092 - 0.1 * this.crouch - 0.03 * this.earFlat + 0.02 * sitE - 0.03 * this.lie - 0.055 * this.sleep + (moving ? Math.sin(this.phase * Math.PI * 4 + 1) * 0.004 : 0))
-      .addScaledVector(S, 0.05 * this.sleep).addScaledVector(fwF, -0.035 * this.sleep);
+      .addScaledVector(S, 0.05 * this.sleep).addScaledVector(fwF, -0.035 * this.sleep + 0.03 * this.eatK).addScaledVector(dn, -0.055 * this.eatK - 0.02 * this.arch);
     let ty = 0, tp = 0;
-    let shake = 0, licking = false;
+    let shake = 0, licking = false, tilt = 0;
     if (climbing) { ty = clamp(cat.climbSide * 0.5, -0.6, 0.6); tp = 0.75; }
     else if (killU >= 0) { // ugryzienie w kark, potem potrząsanie
       if (hold) { ty = 0; tp = -0.8; } else { tp = -0.2; shake = Math.sin(t * 40) * 0.7 * Math.min(1, (1 - killU) * 3); }
-    } else if (eating) { ty = Math.sin(t * 3.1) * 0.18; tp = -0.9 + 0.5 * Math.pow(Math.max(0, Math.sin(t * 6.5)), 3); } // szarpanie w górę
+    } else if (eating && this.pinning) { ty = Math.sin(t * 3.1) * 0.18; tp = -0.9 + 0.5 * Math.pow(Math.max(0, Math.sin(t * 6.5)), 3); tilt = Math.sin(t * 2.3) * 0.4; } // szarpanie w górę, żucie bokiem pyska
+    else if (eating) { ty = Math.sin(t * 1.7) * 0.1; tp = -0.85 + Math.abs(Math.sin(t * 7)) * 0.07 + (Math.sin(t * 0.9) > 0.93 ? 0.5 : 0); tilt = Math.sin(t * 2.1) * 0.3; } // z miski: drobne kęsy, czasem rozgląda się
+    else if (this.arch > 0.3 && look) { _b.subVectors(look, hp); ty = angDiff(yaw, Math.atan2(_b.x, _b.z)); tp = 0.1; }
     else if (act === 'pawL' || act === 'pawR') {
       const sd = act === 'pawL' ? 1 : -1;
       if (au < 0.45) { ty = sd * 0.3; tp = -0.5 + Math.sin(t * 14) * 0.05; licking = true; } else { ty = sd * 0.35; tp = -0.15 + Math.sin(t * 9) * 0.06; }
@@ -417,7 +429,8 @@ export class CatRig {
     this.headYaw = damp(this.headYaw, clamp(ty, -1.25, 1.25), 9, dt);
     this.headPitch = damp(this.headPitch, clamp(tp, -0.7, 0.8), 9, dt);
     this.head.position.copy(hp);
-    this.head.rotation.set(-this.headPitch - this.pitch * 0.3, yaw + this.headYaw + shake, shake * 0.4, 'YXZ');
+    this.headTilt = damp(this.headTilt || 0, tilt, 8, dt);
+    this.head.rotation.set(-this.headPitch - this.pitch * 0.3 * (1 - gal), yaw + this.headYaw + shake, shake * 0.4 + this.headTilt, 'YXZ');
     this.tongue.visible = licking || eating; if (this.tongue.visible) this.tongue.position.z = 0.064 + Math.max(0, Math.sin(t * 14)) * 0.012;
     _b.copy(Ps).addScaledVector(fwF, 0.03).addScaledVector(dn, 0.03);
     _c.copy(hp).addScaledVector(fwF, -0.02).addScaledVector(dn, -0.01);
@@ -459,6 +472,7 @@ export class CatRig {
       el = lerp(el, fly, this.air);
       el = lerp(el, lerp(0.15, -0.05, u), Math.max(this.sit, this.lie));
       el = lerp(el, lerp(0.35, 1.1, u), this.climb);
+      el = lerp(el, lerp(0.0, 0.1, u), this.eatK); el = lerp(el, lerp(1.2, 1.7, u), this.arch);
       const lat = sway * u * u * (this.hunt > 0.5 ? (u > 0.6 ? 1 : 0.1) : 1) - clamp(cat.turnRate * 0.06, -0.6, 0.6) * u + this.sit * u * 1.5 + this.sleep * u * 0.9 + (this.lie > 0.5 && u > 0.7 ? Math.sin(t * 1.3) * Math.max(0, Math.sin(t * 0.37)) * 0.5 : 0);
       const ce = Math.cos(el), se = Math.sin(el);
       rest.addScaledVector(fwH, -ce * TAIL_SEG * Math.cos(lat)).addScaledVector(Sh, Math.sin(lat) * TAIL_SEG * (Math.abs(ce) + 0.5)).addScaledVector(dn, se * TAIL_SEG);
@@ -468,6 +482,7 @@ export class CatRig {
       if (!climbing && p.y < pos.y + 0.015) p.y = pos.y + 0.015; // ogon nie wchodzi w ziemię
       _c.subVectors(p, prev); const len = _c.length() || 1e-5; p.copy(prev).addScaledVector(_c, TAIL_SEG / len);
       this.place(this.tailSegs[i - 1], prev, p); this.tailBalls[i - 1].position.copy(p);
+      const puff = 1 + 1.1 * this.arch; this.tailSegs[i - 1].scale.x = this.tailSegs[i - 1].scale.z = puff; this.tailBalls[i - 1].scale.setScalar(lerp(0.021, 0.014, i / TAIL_N) * puff);
       prev = p;
     }
     this.inited = true;

@@ -159,7 +159,7 @@ async function start(saved = {}) {
     { pc: `Kot trzyma zdobycz w pysku. ${K('E')}: zjedz. ${K('lewy przycisk')}: podrzuć, potem pacaj łapą.`, tc: 'Kot trzyma zdobycz w pysku. <b>Jedz</b> albo <b>Rzuć</b> i pacaj łapą.', done: () => hunt.eaten >= 1 || hunt.items.some((i) => i.state !== 'mouth' && i.state !== 'pinned') },
     { pc: `Bez celu ${K('lewy przycisk')} to pacnięcie łapą. Zrzuć coś ze stołu. ${K('F')}: miau.`, tc: '<b>Łapa</b> zrzuca rzeczy. Wskocz na stół i sprawdź. <b>Miau</b> też działa.', done: () => cat.stats.paws >= 2 },
     { pc: `Pani Basia przy domku kocha koty. Podejdź powoli albo zamiaucz (${K('F')}). Pogłaszcze i nasypie do miski.`, tc: 'Pani Basia przy domku kocha koty. Podejdź powoli albo użyj <b>Miau</b>. Pogłaszcze i nasypie do miski.', done: () => npcs.stats.pets >= 1 },
-    { pc: 'Pan Zenek pilnuje kiełbasy na stoliku. Burek śpi przy budzie. Sprawdź, co się stanie.', tc: 'Pan Zenek pilnuje kiełbasy na stoliku. Burek śpi przy budzie. Sprawdź, co się stanie.', done: () => npcs.stats.shooed + npcs.stats.bitten + npcs.stats.dogSlaps + npcs.stats.stolen >= 1 },
+    { pc: 'Pan Zenek pilnuje kiełbasy na stoliku. Burek śpi przy budzie: stań do niego przodem i pacnij go w nos.', tc: 'Pan Zenek pilnuje kiełbasy na stoliku. Burek śpi przy budzie: stań do niego przodem i pacnij go w nos.', done: () => npcs.stats.shooed + npcs.stats.bitten + npcs.stats.dogSlaps + npcs.stats.stolen >= 1 },
     { pc: 'To wszystko. Zostaw kota w spokoju, a sam się umyje i położy. Plac jest twój.', tc: 'To wszystko. Zostaw kota w spokoju, a sam się umyje i położy. Plac jest twój.', done: () => (tipDone += 1 / 60) > 8 },
   ];
   function updateTips() {
@@ -248,7 +248,8 @@ async function start(saved = {}) {
     let look = null;
     if (tgt && playing) look = lookAt.set(tgt.pos.x, tgt.pos.y + 0.04, tgt.pos.z);
     if (playing && cat.mode === 'charge' && cat.hasAim) look = lookAt.copy(cat.aim);
-    rig.pinning = !!(hunt.held && hunt.held.state === 'pinned'); rig.noRest = !!hunt.held;
+    rig.pinning = !!(hunt.held && (hunt.held.state === 'pinned' || hunt.held.state === 'eating')); rig.noRest = !!hunt.held || !!npcs.threat;
+    rig.archT = !!npcs.threat && cat.speedH < 2.2 && !cat.busy; if (npcs.threat && playing && !cat.busy) look = lookAt.set(npcs.threat.pos.x, 0.45, npcs.threat.pos.z);
     if (cat.busy && hunt.held) look = null;
     rig.update(dt, cat, rpos, ryaw, look, world);
     prey.render(dt); hunt.render(dt, performance.now() / 1000); npcs.render(dt, performance.now() / 1000);
@@ -290,6 +291,7 @@ async function start(saved = {}) {
     for (const ev of npcs.events) {
       if (ev.type === 'purr') sound.purr();
       else if (ev.type === 'bark') sound.bark();
+      else if (ev.type === 'hiss') sound.hiss();
       else if (ev.type === 'yelp') sound.blip(900, 0.25, 'triangle', 0.12, 0.5);
       else if (ev.type === 'broom') sound.blip(140, 0.12, 'square', 0.1, 0.5);
     }

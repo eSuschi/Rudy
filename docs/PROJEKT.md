@@ -205,6 +205,12 @@ Zasada: po etapie 4 mały kawałek świata ma być w pełni grywalny i zabawny, 
   - Mieszkańcy (bryły): Pani Basia (kociara: głaszcze, sypie do miski przy domku), Pan Zenek (pilnuje kiełbasy na stoliku; kradzież, wejście na stół albo zrzucanie rzeczy = pogoń z miotłą), przechodzień. Burek na łańcuchu 8 m: budzi go hałas albo miau, goni, dopada = kot odlatuje i gubi zdobycz; można go pacnąć w nos; na płocie i drzewie kot jest bezpieczny.
   - Ludzie i pies mają kapsuły kinematyczne; kamera ich ignoruje. Nawigacja: prosto do celu + omijanie promieniem (wystarcza na placu; w mieście potrzebny graf chodników).
 
+- 2026-12-21 (wersja 0.5, uwagi autora po 0.4):
+  - Bieg: galop rotacyjny jak u kotów (tylna P, tylna L, lot wyciągnięty, przednia L, przednia P, lot zebrany). Mało podskoków i kiwania, za to kręgosłup mocno pracuje: grzbiet wygina się przy zebraniu, tułów wydłuża w locie. Łopatka i biodro przesuwają się za stopą, więc nogi nie prostują się na sztywno. Głowa trzyma poziom.
+  - Jedzenie: kot przycupnięty, wszystkie łapy pod sobą, głowa w misce, żuje bokiem pyska (przechyla łeb), czasem unosi głowę. Zdobycz trzyma łapami i szarpie.
+  - Pies: koty się psów nie boją. Gdy kot stoi przodem, robi koci grzbiet (ogon nastroszony, uszy po sobie, syk), a pies trzyma dystans i po kilku sekundach odpuszcza. Pacnięcie w nos: odskok; drugie: pies zmyka do budy na 40 s. Capnięcie tylko gdy kot ucieka albo stoi tyłem, i jest lekkie.
+  - Zabawa łapą: trącenie, pacnięcie, podbicie w górę (na zmianę); działa też na jedzenie. W skradaniu łapa tylko delikatnie popycha przedmioty (zsuwanie rzeczy ze stołu po kociemu).
+
 ### Kolejka prac (realizowana po kolei)
 1. Inne koty: rywal z terytorium (syczenie, pojedynek na łapy), kumpel. Wymaga parametrów koloru w modelu kota.
 2. Kot do końca (etap 2): wąskie powierzchnie z asystą, drapanie, picie, drzemka jako zapis gry, potrzeby (głód, energia) jako bonusy.
