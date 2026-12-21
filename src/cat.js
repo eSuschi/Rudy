@@ -191,6 +191,14 @@ export class Cat {
   startBusy(type, dur) { this.busy = type; this.busyT = dur; this.busyDur = dur; this.stalk = false; if (this.mode === 'charge') this.mode = 'ground'; }
   get busyU() { return this.busy ? 1 - this.busyT / this.busyDur : 0; }
 
+  /** Syk: odstrasza. Ten sam klawisz co miau, tylko przytrzymany. */
+  hiss() {
+    if (this.meowT < 0.9 || this.busy) return false;
+    this.meowT = 0; this.stats.hisses = (this.stats.hisses || 0) + 1; this.hissT = 0.75;
+    this.events.push({ type: 'hiss' });
+    return true;
+  }
+
   meow(strength = 1) {
     if (this.meowT < 0.45) return false;
     this.meowT = 0; this.stats.meows++;
@@ -204,7 +212,7 @@ export class Cat {
    */
   update(dt, inp, camYaw) {
     this.prevPos.copy(this.pos); this.prevYaw = this.yaw;
-    this.pawT += dt; this.meowT += dt; this.climbLock -= dt;
+    this.pawT += dt; this.meowT += dt; this.climbLock -= dt; this.hissT = Math.max(0, (this.hissT || 0) - dt);
     this.noiseSpike = Math.max(0, this.noiseSpike - dt * 2.5);
 
     let mx = inp.mx, my = inp.my, m = Math.hypot(mx, my);

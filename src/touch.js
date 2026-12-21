@@ -82,11 +82,13 @@ export class TouchControls {
     if (this.joy && e.pointerId === this.joy.id) {
       let dx = e.clientX - this.joy.ox, dy = e.clientY - this.joy.oy;
       const d = Math.hypot(dx, dy), R = this.R;
-      if (d > R) { // joystick podąża za palcem
-        this.joy.ox += dx * (1 - R / d); this.joy.oy += dy * (1 - R / d);
-        dx *= R / d; dy *= R / d;
+      // wychylenie poza pierścień = sprint (bez osobnego przycisku)
+      const run = d > R * 1.4; if (run !== this.running) { this.running = run; this.stick.classList.toggle('run', run); if (run) this.input.press('sprint'); else this.input.release('sprint'); }
+      if (d > R * 2.1) { // joystick podąża za palcem dopiero daleko za pierścieniem
+        const k = 1 - R * 2.1 / d; this.joy.ox += dx * k; this.joy.oy += dy * k; dx -= dx * k; dy -= dy * k;
         this.stick.style.left = this.joy.ox + 'px'; this.stick.style.top = this.joy.oy + 'px';
       }
+      const dc = Math.hypot(dx, dy); if (dc > R) { dx *= R / dc; dy *= R / dc; }
       this.knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
       const dead = 0.12, m = Math.min(1, Math.hypot(dx, dy) / R);
       const k = m < dead ? 0 : ((m - dead) / (1 - dead)) / (m || 1);
@@ -108,7 +110,7 @@ export class TouchControls {
     if (this.joy && e.pointerId === this.joy.id) {
       this.joy = null; this.stick.classList.remove('on');
       this.input.touchMove.x = this.input.touchMove.y = 0;
-      this.unlatch('sprint');
+      this.running = false; this.stick.classList.remove('run'); this.input.release('sprint');
       return;
     }
     const l = this.looks.get(e.pointerId);

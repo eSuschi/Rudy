@@ -3,7 +3,7 @@
 const KEYMAP = {
   Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyC: 'stalk',
   KeyQ: 'lock', Tab: 'next', KeyF: 'meow', KeyE: 'interact',
-  Escape: 'pause', KeyP: 'pause', KeyH: 'help',
+  Escape: 'pause', KeyP: 'pause', KeyH: 'help', KeyI: 'stats',
 };
 const AXIS = { KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0] };
 const CAMKEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -64,7 +64,7 @@ export class Input {
     if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
     const a = KEYMAP[e.code];
     if (down && !e.repeat) this.setDevice('kbm');
-    if (a === 'pause' || a === 'help') { if (down && !e.repeat) this.pressed.add(a); if (e.code !== 'Escape') e.preventDefault(); return; }
+    if (a === 'pause' || a === 'help' || a === 'stats') { if (down && !e.repeat) this.pressed.add(a); if (e.code !== 'Escape') e.preventDefault(); return; }
     if (!this.enabled) return;
     if (a || AXIS[e.code] || CAMKEYS[e.code] || e.code === 'Equal' || e.code === 'Minus') e.preventDefault();
     if (down) this.keys.add(e.code); else this.keys.delete(e.code);

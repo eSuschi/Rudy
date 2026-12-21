@@ -95,16 +95,23 @@ class Human extends Agent {
   }
   render(dt) {
     this.crouch += (this.crouchT - this.crouch) * Math.min(1, dt * 6); this.sit += (this.sitT - this.sit) * Math.min(1, dt * 6);
+    this.phaseT = (this.phaseT || 0) + dt; if (this.crouchT === 0) this.reach = null; this.bubbleY = 1.85 - 0.62 * this.crouch - 0.4 * this.sit;
     this.swing = Math.max(0, this.swing - dt * 2.5);
     const g = this.mesh; g.position.copy(this.pos); g.rotation.y = this.yaw;
     const sw = Math.sin(this.phase * 4.2) * Math.min(1, this.speed / 1.2) * 0.6;
     const low = 0.42 * this.crouch + 0.4 * this.sit;
-    this.torso.position.y = 0.95 - low; this.torso.rotation.x = 0.75 * this.crouch + Math.min(0.25, this.speed * 0.04);
+    this.torso.position.y = 0.95 - low; this.torso.rotation.x = 0.62 * this.crouch + Math.min(0.25, this.speed * 0.04);
     for (let i = 0; i < 2; i++) {
       const s = i ? -1 : 1;
       this.legs[i].position.y = 0.95 - low; this.legs[i].rotation.x = s * sw - 1.45 * this.sit - 1.2 * this.crouch * (i ? 0.2 : 1);
       this.legs[i].scale.y = 1 - 0.45 * this.crouch;
-      this.arms[i].rotation.x = -s * sw * 0.8 - (i === 1 ? 1.2 * this.crouch + Math.sin(this.swing * Math.PI) * 2.2 + (this.broom.visible ? 0.9 : 0) : 0.3 * this.crouch);
+      let ax = -s * sw * 0.8 - (i === 1 ? Math.sin(this.swing * Math.PI) * 2.2 + (this.broom.visible ? 0.9 : 0) : 0.25 * this.crouch);
+      if (i === 1 && this.reach && this.crouch > 0.2) { // dłoń na grzbiecie kota, głaskanie tam i z powrotem
+        const lean = this.torso.rotation.x, sy = this.torso.position.y + 0.52 * Math.cos(lean), sz = 0.52 * Math.sin(lean);
+        const hd = Math.max(0.05, Math.hypot(this.reach.x - this.pos.x, this.reach.z - this.pos.z) - sz), down = Math.max(0.05, sy - (this.reach.y + 0.27));
+        ax = (-Math.atan2(hd, down) - lean + Math.sin(this.phaseT * 5) * 0.13) * this.crouch;
+      }
+      this.arms[i].rotation.x = ax;
     }
     if (this.lookAt) { const d = angDiff(this.yaw, Math.atan2(this.lookAt.x - this.pos.x, this.lookAt.z - this.pos.z)); this.head.rotation.y += (THREE.MathUtils.clamp(d, -1.1, 1.1) - this.head.rotation.y) * Math.min(1, dt * 6); this.head.rotation.x = 0.35; }
     else { this.head.rotation.y *= 1 - Math.min(1, dt * 4); this.head.rotation.x *= 1 - Math.min(1, dt * 4); }
@@ -191,13 +198,15 @@ export class Npcs {
 
   update(dt) {
     const c = this.cat, cp = c.pos;
-    let meow = false, pawHit = null;
+    let meow = false, pawHit = null, hiss = false;
     for (const ev of c.events) {
       if (ev._npc) continue; ev._npc = true;
       if (ev.type === 'meow') meow = true;
+      if (ev.type === 'hiss') hiss = true;
       if (ev.type === 'paw') pawHit = ev;
       if (ev.type === 'busyEnd' && ev.what === 'eat' && this.eatingBowl) { this.eatingBowl = false; if (ev.done) { this.bowlFull = false; this.bowlFood.visible = false; this.stats.fed++; this.api.toast('Najedzony'); } }
     }
+    this.hissNow = hiss;
     this.updateBasia(dt, meow); this.updateZenek(dt, meow, pawHit); this.updateMarek(dt, meow); this.updateDog(dt, meow, pawHit);
     for (const a of this.agents) a.sync();
   }
@@ -206,19 +215,22 @@ export class Npcs {
     const b = this.basia, c = this.cat, d = b.dist(c.pos); b.t -= dt; b.sayCd -= dt; this.feedCd -= dt;
     b.lookAt = d < 7 ? c.pos : null;
     const reachable = c.pos.y < 0.6;
+    b.shy = Math.max(0, (b.shy || 0) - dt); this.petting = b.state === 'pet' && d < 1.1;
+    if (this.hissNow && d < 4 && (b.state === 'come' || b.state === 'pet')) { b.state = 'idle'; b.crouchT = 0; b.shy = 14; this.say(b, 'Oj, dobrze już, nie ruszam', 2.2); }
     switch (b.state) {
       case 'idle':
         b.crouchT = 0; b.goto(b.home, dt, 1.1, 0.3); if (b.dist(b.home) < 0.35) b.yaw += angDiff(b.yaw, b.homeYaw) * Math.min(1, dt * 3);
-        if ((meow && d < 10) || (d < 1.3 && c.speedH < 1.6 && reachable)) { b.state = 'come'; b.t = 9; this.say(b, pick(['Kici, kici!', 'O, rudzielec!', 'Chodź tu, kotku']), 2); }
+        if (b.shy <= 0 && ((meow && d < 10) || (d < 1.3 && c.speedH < 1.6 && reachable))) { b.state = 'come'; b.t = 9; this.say(b, pick(['Kici, kici!', 'O, rudzielec!', 'Chodź tu, kotku']), 2); }
         break;
       case 'come':
         if (this.hunt.held && d < 3 && b.sayCd <= 0) { this.say(b, pick(['Fuj! Zabierz to!', 'Co ty mi tu niesiesz?!']), 2.2); b.sayCd = 5; }
-        if (d > 1.0) b.goto(c.pos, dt, 1.5, 0.95); else { b.halt(dt); b.face(c.pos, dt); if (reachable && c.speedH < 1.2) { b.state = 'pet'; b.t = 3.2; this.say(b, pick(['Dobry kotek', 'No już, już', 'Jaki mięciutki']), 2.4); this.events.push({ type: 'purr' }); this.stats.pets++; } }
+        if (d > 0.78) b.goto(c.pos, dt, 1.5, 0.72); else { b.halt(dt); b.face(c.pos, dt, 10); if (reachable && c.speedH < 1.2) { b.state = 'pet'; b.t = 3.2; this.say(b, pick(['Dobry kotek', 'No już, już', 'Jaki mięciutki']), 2.4); this.events.push({ type: 'purr' }); this.stats.pets++; } }
         if (b.t <= 0 || d > 14) b.state = 'idle';
         break;
       case 'pet':
-        b.halt(dt); b.face(c.pos, dt); b.crouchT = 1;
-        if (d > 1.5) { b.state = 'idle'; b.crouchT = 0; }
+        b.halt(dt); b.face(c.pos, dt, 10); b.crouchT = 1; b.reach = c.pos;
+        if (d < 0.5) { const ax = b.pos.x - c.pos.x, az = b.pos.z - c.pos.z, al = Math.hypot(ax, az) || 1; b.pos.x += ax / al * 0.6 * dt; b.pos.z += az / al * 0.6 * dt; } // nie klęka na kocie
+        if (d > 1.15) { b.state = 'idle'; b.crouchT = 0; }
         else if (b.t <= 0) { b.crouchT = 0; if (!this.bowlFull && this.feedCd <= 0) { b.state = 'feed'; b.t = 12; this.say(b, 'Pewnie jesteś głodny', 2); } else b.state = 'idle'; }
         break;
       case 'feed': {
@@ -252,6 +264,7 @@ export class Npcs {
       case 'chase': {
         const high = c.pos.y > 1.0;
         if (z.t > 8.1) { z.halt(dt); z.face(c.pos, dt); } // wstaje od stołu: kot ma chwilę na ucieczkę
+        else if (this.hissNow && d < 3 && z.sayCd <= 1) { this.say(z, 'Nie sycz mi tu!', 1.6); z.sayCd = 3; }
         else if (high) { z.halt(dt); z.face(c.pos, dt); if (z.sayCd <= 0) { this.say(z, pick(['Zejdź no tylko!', 'Jeszcze cię dorwę!']), 2); z.sayCd = 3.5; } }
         else if (d > 0.95) z.goto(c.pos, dt, 4.3, 0.9);
         else { z.halt(dt); z.face(c.pos, dt); if (z.swing <= 0) { z.swing = 1; this.shove(z.pos, 5.5, 4.2); this.say(z, 'Paszoł!', 1.2); this.events.push({ type: 'broom' }); z.t = Math.min(z.t, 2.5); } }
@@ -273,6 +286,7 @@ export class Npcs {
       else if (m.goto(this.route[this.routeI], dt, 1.25, 0.4) < 0.5) this.routeI = (this.routeI + 1) % this.route.length;
       if (d < 2.2 && m.sayCd <= 0) { this.say(m, this.hunt.held ? 'O rany, co on ma w pysku?' : pick(['O, kotek', 'Cześć, rudy', 'Kici kici']), 1.8); m.sayCd = 14; }
       if (meow && d < 5) { m.state = 'stop'; m.t = 2.2; }
+      if (this.hissNow && d < 3) { m.state = 'stop'; m.t = 1.5; this.say(m, 'Dobra, dobra, już idę', 1.8); m.sayCd = 10; }
     } else { m.halt(dt); m.face(c.pos, dt); if (m.t <= 0) m.state = 'walk'; }
   }
 
@@ -287,6 +301,8 @@ export class Npcs {
       if (g.slaps >= 2) { g.state = 'beaten'; g.slaps = 0; g.sulk = 40; this.say(g, 'Kai, kai, kai!', 1.6); this.api.toast('Burek ma dość'); }
       else { g.state = 'flinch'; g.t = 2.2; this.say(g, 'Auu!', 1.2); }
     }
+    // syk prosto w pysk: pies odpuszcza
+    if (this.hissNow && d < 3.6 && (g.state === 'chase' || g.state === 'guard' || g.state === 'standoff') && Math.abs(angDiff(c.yaw, Math.atan2(g.pos.x - c.pos.x, g.pos.z - c.pos.z))) < 1.1) { g.state = 'return'; g.sulk = 12; this.say(g, 'Wrr…', 1.2); this.stats.hissWins = (this.stats.hissWins || 0) + 1; }
     // kot stoi przodem i się stawia: pies trzyma dystans i w końcu odpuszcza
     const facing = Math.abs(angDiff(c.yaw, Math.atan2(g.pos.x - c.pos.x, g.pos.z - c.pos.z))) < 1.0 && c.speedH < 1.6 && c.grounded && !c.busy;
     switch (g.state) {

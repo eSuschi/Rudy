@@ -52,8 +52,8 @@ export class Cats {
   status() { const f = this.fight; if (!f) return ''; const dots = (n) => '●'.repeat(3 - n) + '○'.repeat(n); return `Pojedynek  Rudy ${dots(f.me)}  ${dots(f.him)} Smoluch`; }
 
   update(dt) {
-    const c = this.cat; let paw = null, meow = false;
-    for (const ev of c.events) { if (ev._cats) continue; ev._cats = true; if (ev.type === 'paw') paw = ev; if (ev.type === 'meow') meow = true; }
+    const c = this.cat; let paw = null, meow = false; this.hissNow = false;
+    for (const ev of c.events) { if (ev._cats) continue; ev._cats = true; if (ev.type === 'paw') paw = ev; if (ev.type === 'meow') meow = true; if (ev.type === 'hiss') this.hissNow = true; }
     this.updateRival(dt, paw); this.updateBuddy(dt, meow);
     // koty nie wchodzą w siebie
     for (const k of this.list) { const d = k.dist(c.pos); if (d < 0.3 && d > 1e-3 && Math.abs(c.pos.y - k.pos.y) < 0.3) { k.pos.x += (k.pos.x - c.pos.x) / d * (0.3 - d); k.pos.z += (k.pos.z - c.pos.z) / d * (0.3 - d); } }
@@ -63,7 +63,7 @@ export class Cats {
     const r = this.rival, c = this.cat, s = r.s, d = r.dist(c.pos); r.t -= dt;
     const inTerr = Math.hypot(c.pos.x - r.terr.x, c.pos.z - r.terr.z) < r.terrR + 1 && c.pos.y < 0.8;
     r.look = d < 6 ? this._t.set(c.pos.x, c.pos.y + 0.2, c.pos.z) : null;
-    r.rig.archT = r.state === 'warn' || r.state === 'fight';
+    r.rig.archT = r.state === 'warn' || r.state === 'fight'; r.bubbleY = 0.5; this.buddy.bubbleY = 0.5;
     this.threat = (r.state === 'warn' || r.state === 'fight') && d < 3 ? r : null;
     // moja łapa trafia rywala
     r.inv = Math.max(0, (r.inv || 0) - dt);
@@ -72,7 +72,13 @@ export class Cats {
       this.fight.him++; r.state = 'fight'; r.stagger = 0.35; r.wind = 0; r.inv = 0.8; r.cool = 0.25; // po trafieniu odskakuje i zaraz oddaje this.events.push({ type: 'hit', pos: r.pos.clone() });
       if (this.fight.him >= 3) { this.fight = null; r.state = 'flee'; r.t = 45; this.stats.wins++; this.api.say(r, 'Miauuu!', 1.5); this.api.toast('Smoluch zwiewa. To teraz twoje podwórko'); this.events.push({ type: 'win' }); }
     }
+    // syk: przy ostrzeganiu rywal czasem odpuszcza, w walce na chwilę się waha
+    if (this.hissNow && d < 3.5) {
+      if (r.state === 'warn') { if (Math.random() < 0.45) { r.state = 'backoff'; r.t = 10; this.api.say(r, '…', 1.2); this.api.toast('Smoluch spuścił z tonu'); this.stats.stared = (this.stats.stared || 0) + 1; } else r.t = 0; }
+      else if (r.state === 'fight') { r.cool = Math.max(r.cool, 0.9); r.wind = 0; }
+    }
     switch (r.state) {
+      case 'backoff': { const ax = r.pos.x - c.pos.x, az = r.pos.z - c.pos.z, al = Math.hypot(ax, az) || 1; if (d < 4) r.goto(this._t.set(r.pos.x + ax / al * 2, 0, r.pos.z + az / al * 2), dt, 1.6, 0.2); else r.halt(dt); if (r.t <= 0) { r.state = 'roam'; r.t = 0; } break; }
       case 'roam':
         if (r.t <= 0) { const a = rnd(0, 6.28), q = rnd(0.5, r.terrR - 0.8); r.dest.set(r.terr.x + Math.cos(a) * q, 0, r.terr.z + Math.sin(a) * q); r.t = rnd(9, 22); }
         r.goto(r.dest, dt, 1.1, 0.25);
@@ -114,6 +120,7 @@ export class Cats {
   updateBuddy(dt, meow) {
     const b = this.buddy, c = this.cat, d = b.dist(c.pos); b.t -= dt;
     b.look = d < 5 ? this._t.set(c.pos.x, c.pos.y + 0.2, c.pos.z) : null;
+    if (this.hissNow && d < 3 && (b.state === 'greet' || b.state === 'follow')) { b.state = 'rest'; b.t = 20; b.greeted = false; this.api.say(b, 'Miau?', 1.4); }
     switch (b.state) {
       case 'roam':
         if (b.dist(b.home) > 0.4) b.goto(b.home, dt, 1.2, 0.3); else b.halt(dt);

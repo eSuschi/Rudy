@@ -4,7 +4,8 @@ const $ = (id) => document.getElementById(id);
 export class UI {
   constructor(settings, on) {
     this.settings = settings; this.on = on;
-    this.screens = { menu: $('menu'), pause: $('pause'), settings: $('settings'), help: $('help') };
+    this.screens = { menu: $('menu'), pause: $('pause'), settings: $('settings'), help: $('help'), stats: $('stats') };
+    $('st-back').onclick = () => this.closeSub();
     this.current = null; this.back = null;
     this.hud = $('hud'); this.caughtEl = $('caught'); this.toastEl = $('toast'); this.tipEl = $('tip');
     this.tipStep = $('tip-step'); this.tipText = $('tip-text'); this.fpsEl = $('fps'); this.bubble = $('bubble');
@@ -45,7 +46,7 @@ export class UI {
   open(sub) { this.back = this.current; this.show(sub); }
   /** Zamyka ustawienia/pomoc. Zwraca true, jeśli coś zamknięto. */
   closeSub() {
-    if (this.current !== 'settings' && this.current !== 'help') return false;
+    if (this.current !== 'settings' && this.current !== 'help' && this.current !== 'stats') return false;
     this.show(this.back); this.back = null; return true;
   }
   setHud(v) { this.hud.classList.toggle('hidden', !v); }
@@ -62,7 +63,7 @@ export class UI {
     const el = document.getElementById('needs'); if (el._f !== inForm) { el._f = inForm; el.classList.toggle('form', inForm); }
   }
   prompt(text) { if (this._pr === text) return; this._pr = text; const el = document.getElementById('prompt'); el.textContent = text; el.classList.toggle('on', !!text); }
-  say(sec = 0.9) { this.bubbleT = sec; this.bubble.classList.add('on'); }
+  say(sec = 0.9, text = 'Miau!') { this.bubble.textContent = text; this.bubbleT = sec; this.bubble.classList.add('on'); }
   update(dt, bubbleXY) {
     if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) this.toastEl.classList.remove('on'); }
     if (this.bubbleT > 0) { this.bubbleT -= dt; if (this.bubbleT <= 0) this.bubble.classList.remove('on'); }

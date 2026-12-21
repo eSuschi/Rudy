@@ -220,6 +220,13 @@ Zasada: po etapie 4 mały kawałek świata ma być w pełni grywalny i zabawny, 
   - Wygląd: niebo z gradientem, słońce, chmury, 16 tys. źdźbeł trawy w jednym wywołaniu rysowania, stokrotki.
   - Do optymalizacji: każdy kot to ok. 60 osobnych brył (3 koty = duża część wywołań rysowania). Przy modelach docelowych zniknie; gdyby telefon zwalniał wcześniej, scalić bryły kota.
 
+- 2026-12-21 (wersja 0.8, pomysły autora: syk z efektem, mniej i ładniejsze przyciski, statystyki pod jednym przyciskiem, lepsze głaskanie):
+  - Zasada sterowania: żadnych nowych stałych przycisków. Nowe akcje wchodzą przez (a) kontekst (zielony przycisk pojawia się tylko, gdy jest co zrobić), (b) krótko/długo na tym samym przycisku, (c) gesty joysticka.
+  - Dotyk: 4 stałe przyciski z ikonami (Skok, Łapa, Głos, Skradaj) + kontekstowy. Sprint = wychylenie joysticka poza pierścień (1,4 promienia). Namierzanie tylko dotknięciem zwierzęcia. Usunięte przyciski Bieg i Cel.
+  - Głos: krótko = miau, przytrzymanie 0,34 s = syk (PC: F). Syk: ptaki i myszy w 6 m uciekają; Burek odpuszcza, gdy kot syczy przodem do niego; Smoluch przy ostrzeganiu w 45% spuszcza z tonu (inaczej atakuje od razu), w walce waha się 0,9 s; Łatka przestaje chodzić za kotem; Pani Basia zostawia kota w spokoju na 14 s; przechodzień się odsuwa; na Pana Zenka nie działa.
+  - Karta kota (łapka w lewym górnym rogu, PC: I): potrzeby i statystyki. Na ekranie zostają tylko trzy cienkie paski.
+  - Głaskanie: człowiek zatrzymuje się 0,75 m od kota, klęka obok (nie na nim), dłoń trafia na grzbiet i przesuwa się tam i z powrotem; kot wypycha grzbiet, mruży oczy, unosi łeb. Dymek liczony od rzeczywistej wysokości postaci.
+
 ### Kolejka prac (realizowana po kolei)
 1. (zrobione w 0.7) Inne koty.
 2. (zrobione w 0.7) Kot do końca.

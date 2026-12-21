@@ -16,8 +16,7 @@
 
 <!-- HUD -->
 <div id="hud" class="hidden">
-  <div id="counter"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#paw"/></svg><span>Złapane: <b id="caught">0</b></span></div>
-  <div id="needs" title="Gdy wszystkie paski są ponad połowę, kot jest w formie i biega szybciej"><span>Głód<i><b id="n-hunger"></b></i></span><span>Energia<i><b id="n-energy"></b></i></span><span>Zabawa<i><b id="n-fun"></b></i></span></div>
+  <button id="btn-cat" aria-label="Karta kota i statystyki"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#paw"/></svg><b id="caught">0</b><span id="needs"><i><b id="n-hunger"></b></i><i><b id="n-energy"></b></i><i><b id="n-fun"></b></i></span><em>▾</em></button>
   <button id="btn-pause" class="round" aria-label="Pauza">II</button>
   <div id="tip" class="hidden"><span id="tip-step"></span><p id="tip-text"></p></div>
   <div id="toast"></div>
@@ -39,13 +38,11 @@
 <div id="touch">
   <div id="touch-zone"></div>
   <div id="stick"><div id="stick-knob"></div></div>
-  <button class="tb" id="tb-jump" data-act="jump">Skok</button>
-  <button class="tb" id="tb-paw" data-act="paw">Łapa</button>
-  <button class="tb sm" id="tb-sprint" data-act="sprint" data-mode="latch">Bieg</button>
-  <button class="tb sm" id="tb-stalk" data-act="stalk" data-mode="tap">Skradaj</button>
-  <button class="tb sm" id="tb-meow" data-act="meow">Miau</button>
-  <button class="tb sm" id="tb-lock" data-act="lock" data-mode="tap">Cel</button>
-  <button class="tb go hidden" id="tb-eat" data-act="interact" data-mode="tap">Jedz</button>
+  <button class="tb" id="tb-jump" data-act="jump"><svg viewBox="0 0 24 24"><use href="#i-jump"/></svg><span>Skok</span></button>
+  <button class="tb" id="tb-paw" data-act="paw"><svg viewBox="0 0 24 24"><use href="#paw"/></svg><span>Łapa</span></button>
+  <button class="tb sm" id="tb-stalk" data-act="stalk" data-mode="tap"><svg viewBox="0 0 24 24"><use href="#i-stalk"/></svg><span>Skradaj</span></button>
+  <button class="tb sm" id="tb-meow" data-act="meow"><svg viewBox="0 0 24 24"><use href="#i-voice"/></svg><span>Głos</span></button>
+  <button class="tb go hidden" id="tb-eat" data-act="interact" data-mode="tap"><svg viewBox="0 0 24 24"><use href="#i-use"/></svg><span>Jedz</span></button>
 </div>
 
 <!-- menu główne -->
@@ -60,7 +57,7 @@
       <button class="big" id="m-settings">Ustawienia</button>
       <button class="big" id="m-help">Sterowanie</button>
     </nav>
-    <p class="ver">prototyp 0.7 · plac testowy z brył</p>
+    <p class="ver">prototyp 0.8 · plac testowy z brył</p>
   </div>
 </div>
 
@@ -70,6 +67,7 @@
     <h2>Pauza</h2>
     <nav>
       <button class="big primary" id="p-resume">Wróć do gry</button>
+      <button class="big" id="p-stats">Kot i statystyki</button>
       <button class="big" id="p-settings">Ustawienia</button>
       <button class="big" id="p-help">Sterowanie</button>
       <button class="big" id="p-reset">Wróć na start placu</button>
@@ -112,6 +110,15 @@
   </div>
 </div>
 
+<!-- karta kota -->
+<div id="stats" class="screen dim hidden">
+  <div class="card wide">
+    <h2>Rudy</h2>
+    <div class="cols" id="stats-body"></div>
+    <button class="big primary" id="st-back">Gotowe</button>
+  </div>
+</div>
+
 <!-- sterowanie -->
 <div id="help" class="screen dim hidden">
   <div class="card wide">
@@ -130,21 +137,24 @@
           <dt>Q / Tab</dt><dd>namierz cel / kolejny cel</dd>
           <dt>Lewy przycisk</dt><dd>łapa, a przy namierzonym celu skok na niego</dd>
           <dt>E</dt><dd>zjedz, weź w pysk, pij, drap pazurami</dd>
-          <dt>F</dt><dd>miau</dd>
+          <dt>F</dt><dd>miau; przytrzymaj: syk, który odstrasza</dd>
+          <dt>I</dt><dd>karta kota i statystyki</dd>
           <dt>Esc</dt><dd>pauza</dd>
         </dl>
       </section>
       <section>
         <h3>Telefon</h3>
         <dl>
-          <dt>Lewy kciuk</dt><dd>ruch (joystick pojawia się pod palcem)</dd>
+          <dt>Lewy kciuk</dt><dd>ruch; wychyl mocno poza pierścień, żeby biec</dd>
           <dt>Prawy kciuk</dt><dd>przeciągnij: kamera; dwa palce: zoom</dd>
           <dt>Skok</dt><dd>w biegu: skok; w miejscu przytrzymaj i przesuwaj palcem, żeby wskazać lądowanie</dd>
           <dt>Wspinaczka</dt><dd>skocz na pień albo płot; joystick góra i dół, Skok odbija</dd>
           <dt>Łapa</dt><dd>pacnięcie; przy namierzonym celu zmienia się w Skok na cel</dd>
-          <dt>Dotknij zwierzę</dt><dd>namierza je (albo przycisk Cel)</dd>
-          <dt>Bieg, Skradaj, Miau</dt><dd>jak w nazwie</dd>
-          <dt>Jedz / Rzuć</dt><dd>pojawiają się, gdy kot trzyma zdobycz</dd>
+          <dt>Dotknij zwierzę</dt><dd>namierza je; dotknij jeszcze raz, żeby puścić</dd>
+          <dt>Głos</dt><dd>krótko: miau; przytrzymaj: syk</dd>
+          <dt>Skradaj</dt><dd>ciche kroki, łapa tylko trąca</dd>
+          <dt>Łapka u góry</dt><dd>karta kota: potrzeby i statystyki</dd>
+          <dt>Zielony przycisk</dt><dd>pojawia się, gdy jest co zrobić: Jedz, Weź, Pij, Drap</dd>
         </dl>
         <h3>Jak polować</h3>
         <p class="note">Namierz ptaka albo mysz. Skradaj się, najlepiej od tyłu. Pasek pod nazwą to czujność: gdy rośnie, zastygnij. Kiedy znacznik zrobi się zielony, skacz. Kot przyciska zdobycz łapami, gryzie i potrząsa. Potem możesz ją zjeść albo się nią pobawić.</p>
@@ -159,6 +169,10 @@
 <div id="fatal" class="hidden"><div class="card"><h2>Coś poszło nie tak</h2><pre id="fatal-text"></pre><p>Zrób zrzut ekranu i wyślij mi go, naprawię.</p></div></div>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-jump" viewBox="0 0 24 24"><path d="M4 19c1-9 6-13 13-13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M12.5 3.5 18.5 6l-3 5.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-voice" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l4.5 3.8V5.7L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-stalk" viewBox="0 0 24 24"><path d="M2 12s3.8-6 10-6 10 6 10 6-3.8 6-10 6S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="12" cy="12" rx="1.4" ry="3.6"/></symbol>
+  <symbol id="i-use" viewBox="0 0 24 24"><path d="M3 11h18c0 5-4 8-9 8s-9-3-9-8z"/><path d="M8 7.5c0-1.5 1.5-1.5 1.5-3M12.5 7.5c0-1.5 1.5-1.5 1.5-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
   <symbol id="paw" viewBox="0 0 24 24"><ellipse cx="12" cy="16.2" rx="5.2" ry="4.3"/><ellipse cx="5.2" cy="10.6" rx="2.1" ry="2.8"/><ellipse cx="9.6" cy="6.3" rx="2.1" ry="2.9"/><ellipse cx="14.4" cy="6.3" rx="2.1" ry="2.9"/><ellipse cx="18.8" cy="10.6" rx="2.1" ry="2.8"/></symbol>
 </svg>
 

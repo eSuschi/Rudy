@@ -273,6 +273,7 @@ export class PreyManager {
     }
     // miauczenie płoszy
     for (const ev of cat.events) {
+      if (ev.type === 'hiss' && !ev._prey) { ev._prey = true; for (const p of this.list) if (p.targetable && p.pos.distanceTo(cat.pos) < 6) p.awareness = 1; }
       if (ev.type === 'meow' && !ev._prey) {
         ev._prey = true;
         for (const p of this.list) if (p.targetable && p.pos.distanceTo(cat.pos) < 9) p.awareness = Math.max(p.awareness, p.pos.distanceTo(cat.pos) < 5 ? 1 : 0.7);

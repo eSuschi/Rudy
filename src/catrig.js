@@ -174,7 +174,8 @@ export class CatRig {
     this.air = damp(this.air, air || mantling ? 1 : 0, air ? 22 : 16, dt);
     this.climb = damp(this.climb, climbing ? 1 : 0, 14, dt);
     this.hunt = damp(this.hunt, (cat.stalk || charging || cat.pouncing) ? 1 : 0, 6, dt);
-    this.arch = damp(this.arch, this.archT && cat.grounded ? 1 : 0, 9, dt); // koci grzbiet: obrona przed psem
+    this.arch = damp(this.arch, (this.archT || cat.hissT > 0) && cat.grounded ? 1 : 0, 9, dt);
+    this.pet = damp(this.pet || 0, this.petted ? 1 : 0, 5, dt); // koci grzbiet: obrona przed psem
     this.eatK = damp(this.eatK, cat.busy === 'eat' || cat.busy === 'drink' ? 1 : 0, 7, dt);
     this.rear = damp(this.rear || 0, cat.busy === 'scratch' ? 1 : 0, 9, dt); this.beam = damp(this.beam || 0, cat.onBeam ? 1 : 0, 8, dt);
     this.earFlat = damp(this.earFlat, Math.max(this.arch, (cat.sprinting || cat.pouncing) ? 1 : charging ? 0.5 : 0), 8, dt);
@@ -242,7 +243,7 @@ export class CatRig {
       const bobAmp = moving ? (isGallop ? 0.009 : 0.007) : 0;
       const bob = Math.sin(this.phase * Math.PI * (isGallop ? 2 : 4)) * bobAmp * (isGallop ? 1 : 0.6);
       let hgt = STAND * (1 - 0.4 * this.crouch) * (1 - 0.5 * this.squash) + bob + (moving ? 0 : breathe * 0.5);
-      hgt -= 0.018 * gal; hgt += 0.03 * this.arch;
+      hgt -= 0.018 * gal; hgt += 0.03 * this.arch + 0.012 * this.pet * (0.6 + 0.4 * Math.sin(t * 5)); // pod ręką kot wypycha grzbiet
       hgt = lerp(hgt, 0.168, sitE); hgt = lerp(hgt, 0.088, this.lie); hgt = lerp(hgt, 0.135, this.eatK);
       this.B.copy(pos); this.B.y += hgt;
       const swayK = moving && !isGallop ? clamp(speed / 1.5, 0, 1) : 0;
@@ -442,11 +443,12 @@ export class CatRig {
       ty = this.glance.yaw + clamp(cat.turnRate * 0.05, -0.5, 0.5); tp = this.glance.pitch + (air ? clamp(cat.vel.y * 0.03, -0.4, 0.2) : 0);
     }
     this.headYaw = damp(this.headYaw, clamp(ty, -1.25, 1.25), 9, dt);
+    tp += 0.35 * this.pet;
     this.headPitch = damp(this.headPitch, clamp(tp, -0.7, 0.8), 9, dt);
     this.head.position.copy(hp);
     this.headTilt = damp(this.headTilt || 0, tilt, 8, dt);
     this.head.rotation.set(-this.headPitch - this.pitch * 0.3 * (1 - gal), yaw + this.headYaw + shake, shake * 0.4 + this.headTilt, 'YXZ');
-    this.tongue.visible = licking || eating; if (this.tongue.visible) this.tongue.position.z = 0.064 + Math.max(0, Math.sin(t * 14)) * 0.012;
+    this.tongue.visible = licking || eating || cat.hissT > 0; if (this.tongue.visible) this.tongue.position.z = 0.064 + Math.max(0, Math.sin(t * 14)) * 0.012;
     _b.copy(Ps).addScaledVector(fwF, 0.03).addScaledVector(dn, 0.03);
     _c.copy(hp).addScaledVector(fwF, -0.02).addScaledVector(dn, -0.01);
     this.place(this.neck, _b, _c);
@@ -463,7 +465,7 @@ export class CatRig {
     this.blink.t -= dt;
     if (this.blink.t <= 0) { this.blink.t = 2.5 + Math.random() * 4; this.blink.v = 1; }
     this.blink.v = Math.max(0, this.blink.v - dt * 8);
-    const open = (1 - Math.sin(Math.min(1, this.blink.v) * Math.PI) * 0.92) * (1 - 0.35 * this.sit * (0.5 + 0.5 * Math.sin(t * 0.4))) * (1 - 0.3 * this.lie) * (1 - 0.93 * this.sleep) * (licking ? 0.55 : 1);
+    const open = (1 - Math.sin(Math.min(1, this.blink.v) * Math.PI) * 0.92) * (1 - 0.35 * this.sit * (0.5 + 0.5 * Math.sin(t * 0.4))) * (1 - 0.3 * this.lie) * (1 - 0.93 * this.sleep) * (licking ? 0.55 : 1) * (1 - 0.6 * this.pet);
     for (let i = 0; i < 2; i++) {
       this.eyes[i].scale.set(0.015, 0.015 * open, 0.012);
       this.pupils[i].scale.set(lerp(0.0035, 0.009, this.hunt), 0.0105 * open, 0.005);
