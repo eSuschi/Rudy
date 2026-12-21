@@ -193,7 +193,8 @@ export class CatRig {
       if (g >= 0 && g < 4.4) { act = 'pawL'; au = g / 4.4; } else if (g >= 4.8 && g < 8.8) { act = 'pawR'; au = (g - 4.8) / 4; } else if (g >= 9.4 && g < 14) { act = 'flank'; au = (g - 9.4) / 4.6; }
     }
     this.idleAct = act;
-    this.lie = damp(this.lie, plan && it > plan.lie ? 1 : 0, plan ? 2.2 : 12, dt);
+    const lap = cat.busy === 'lap';
+    this.lie = damp(this.lie, lap || (plan && it > plan.lie) ? 1 : 0, lap ? 5 : plan ? 2.2 : 12, dt); if (lap) this.sit = damp(this.sit, 1, 6, dt);
     this.sleep = damp(this.sleep, plan && it > plan.sleep ? 1 : 0, plan ? 1.2 : 12, dt);
     const sitE = this.sit * (1 - this.lie);
     const killU = cat.busy === 'kill' ? cat.busyU : -1, eating = cat.busy === 'eat' || cat.busy === 'drink', scratching = cat.busy === 'scratch';

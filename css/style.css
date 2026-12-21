@@ -180,3 +180,8 @@ button.round { pointer-events: auto; position: absolute; right: 12px; top: 10px;
 #needs.form b { background: var(--green); }
 #fps { top: 60px; }
 dl.kv { grid-template-columns: 1fr auto; } dl.kv dt { background: none; box-shadow: none; font-weight: 500; padding: 0; white-space: normal; } dl.kv dd { font-weight: 700; text-align: right; }
+
+section.wide { grid-column: 1 / -1; }
+ul.ql { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 3px 18px; font-size: 16px; }
+ul.ql li::before { content: "○ "; color: var(--ink2); }
+ul.ql li.ok { color: #3f7a34; font-weight: 700; } ul.ql li.ok::before { content: "✓ "; color: #3f7a34; }

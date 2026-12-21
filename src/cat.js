@@ -221,7 +221,7 @@ export class Cat {
     if (this.busy) {
       this.busyT -= dt;
       // jedzenie można przerwać skokiem; chwytu nie
-      if (this.busyT <= 0 || (this.busy === 'eat' && inp.pressed.has('jump') && this.busyU > 0.15)) { this.events.push({ type: 'busyEnd', what: this.busy, done: this.busyT <= 0 }); this.busy = null; }
+      if (this.busyT <= 0 || ((this.busy === 'eat' || this.busy === 'lap') && inp.pressed.has('jump') && (this.busyU > 0.15 || this.busy === 'lap'))) { this.events.push({ type: 'busyEnd', what: this.busy, done: this.busyT <= 0 }); this.busy = null; }
       else { mx = my = m = 0; inp = { ...inp, mx: 0, my: 0, held: NONE, pressed: NONE, released: NONE, aim: null }; }
     }
     const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw), rx = Math.cos(camYaw), rz = -Math.sin(camYaw);

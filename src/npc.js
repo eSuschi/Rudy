@@ -5,6 +5,7 @@ import { RAPIER, G_WORLD, cg, QF } from './physics.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (a) => a[(Math.random() * a.length) | 0];
+const pickS = pick;
 function angDiff(a, b) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; }
 const M = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
 const sph = new THREE.SphereGeometry(1, 14, 10), box = new THREE.BoxGeometry(1, 1, 1);
@@ -156,6 +157,15 @@ export class Npcs {
     const bw = part(new THREE.CylinderGeometry(0.12, 0.1, 0.05, 16), M(0x3f6fb5), scene, 1, 1, 1, this.bowlPos.x, 0.025, this.bowlPos.z); bw.receiveShadow = true;
     this.bowlFood = part(new THREE.CylinderGeometry(0.095, 0.095, 0.02, 14), M(0x8a5a3a), scene, 1, 1, 1, this.bowlPos.x, 0.05, this.bowlPos.z); this.bowlFood.visible = false;
     this.bowlFull = false; this.feedCd = 0;
+    // drzwi domku: zamknięte, otwiera je Pani Basia (sama albo gdy kot miauczy pod drzwiami)
+    const dg = new THREE.Group(); dg.position.set(10, 0, 4.55); scene.add(dg);
+    part(box, M(0x7a5230), dg, 0.06, 2.0, 0.9, 0, 1.0, 0.45); part(sph, M(0xd9b24a), dg, 0.03, 0.03, 0.03, 0.05, 1.0, 0.8);
+    const db = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(10, 1.0, 5));
+    world.createCollider(RAPIER.ColliderDesc.cuboid(0.03, 1.0, 0.45).setCollisionGroups(WG), db);
+    this.door = { g: dg, body: db, ang: 0, target: 0, t: 0, center: new THREE.Vector3(10, 0, 5) };
+    this.basia.inside = false; this.basia.planT = 50; this.basia.path = null;
+    this.chair = new THREE.Vector3(11.6, 0, 6.62); /* siada na brzegu łóżka, twarzą do pokoju */ this.wpOut = new THREE.Vector3(9.3, 0, 5); this.wpIn = new THREE.Vector3(10.9, 0, 5); this.wpRoom = new THREE.Vector3(11.6, 0, 5.6);
+    this.lap = false;
     // miska z wodą
     this.waterPos = new THREE.Vector3(9.25, 0, 2.95);
     part(new THREE.CylinderGeometry(0.12, 0.1, 0.05, 16), M(0xb9c0c9), scene, 1, 1, 1, this.waterPos.x, 0.025, this.waterPos.z);
@@ -191,8 +201,11 @@ export class Npcs {
     const c = this.cat; if (c.busy || !c.grounded) return null;
     if (this.bowlFull && c.pos.distanceTo(this.bowlPos) < 0.5) return 'bowl';
     if (c.pos.distanceTo(this.waterPos) < 0.5) return 'drink';
+    if (this.basia.inside && this.basia.sit > 0.7 && this.basia.state === 'idle' && c.pos.distanceTo(this.chair) < 1.3 && c.pos.y < 0.5) return 'lap';
     return null;
   }
+  /** Wskocz na kolana. */
+  hopOnLap() { if (this.prompt() !== 'lap') return false; this.cat.startBusy('lap', 600); this.lap = true; this.stats.laps = (this.stats.laps || 0) + 1; this.say(this.basia, pickS(['No chodź, rudzielcu', 'O, wskoczył!']), 2); this.events.push({ type: 'purr' }); return true; }
   drink() { if (this.prompt() !== 'drink') return false; this.cat.startBusy('drink', 2.6); this.cat.yaw = Math.atan2(this.waterPos.x - this.cat.pos.x, this.waterPos.z - this.cat.pos.z); return true; }
   eatBowl() { if (this.prompt() !== 'bowl') return false; this.cat.startBusy('eat', 3); this.cat.yaw = Math.atan2(this.bowlPos.x - this.cat.pos.x, this.bowlPos.z - this.cat.pos.z); this.eatingBowl = true; return true; }
 
@@ -207,20 +220,66 @@ export class Npcs {
       if (ev.type === 'busyEnd' && ev.what === 'eat' && this.eatingBowl) { this.eatingBowl = false; if (ev.done) { this.bowlFull = false; this.bowlFood.visible = false; this.stats.fed++; this.api.toast('Najedzony'); } }
     }
     this.hissNow = hiss;
+    this.updateDoor(dt, meow);
     this.updateBasia(dt, meow); this.updateZenek(dt, meow, pawHit); this.updateMarek(dt, meow); this.updateDog(dt, meow, pawHit);
     for (const a of this.agents) a.sync();
   }
 
+  openDoor(sec) { this.door.target = 1.7; this.door.t = Math.max(this.door.t, sec); }
+  updateDoor(dt, meow) {
+    const D = this.door, c = this.cat, b = this.basia;
+    D.t -= dt;
+    const inWay = (p) => Math.abs(p.x - 10) < 0.75 && Math.abs(p.z - 5) < 0.75;
+    if (D.t <= 0 && D.target > 0 && !inWay(c.pos) && !inWay(b.pos)) D.target = 0;
+    const da = D.target - D.ang; D.ang += Math.sign(da) * Math.min(Math.abs(da), 3.2 * dt);
+    D.g.rotation.y = D.ang;
+    const s = Math.sin(D.ang / 2), co = Math.cos(D.ang / 2);
+    D.body.setNextKinematicTranslation({ x: 10 + Math.sin(D.ang) * 0.45, y: 1.0, z: 4.55 + Math.cos(D.ang) * 0.45 });
+    D.body.setNextKinematicRotation({ x: 0, y: s, z: 0, w: co });
+    // kot miauczy pod drzwiami: Pani Basia idzie otworzyć
+    if (meow && c.pos.distanceTo(D.center) < 2.4 && D.target === 0 && b.state !== 'toDoor' && b.state !== 'pet') { b.state = 'toDoor'; b.t = 14; b.sitT = 0; b.path = null; this.say(b, pickS(['Już, już, otwieram', 'Idę, idę', 'A kto tam tak miauczy?']), 2); this.doorAsked = true; }
+  }
+
+  /** Idź kolejno przez punkty. Zwraca true na końcu. */
+  walkPath(b, dt, speed) {
+    if (!b.path || !b.path.length) return true;
+    if (b.dist(this.door.center) < 1.7) this.openDoor(2.5);
+    if (b.goto(b.path[0], dt, speed, 0.25) < 0.35) b.path.shift();
+    return b.path.length === 0;
+  }
+
   updateBasia(dt, meow) {
-    const b = this.basia, c = this.cat, d = b.dist(c.pos); b.t -= dt; b.sayCd -= dt; this.feedCd -= dt;
+    const b = this.basia, c = this.cat, d = b.dist(c.pos); b.t -= dt; b.sayCd -= dt; this.feedCd -= dt; b.planT -= dt;
+    const catInside = c.pos.x > 10.1 && c.pos.x < 15.9 && c.pos.z > 2.6 && c.pos.z < 7.4;
+    // kolana: kot leży, dopóki gracz nie zeskoczy
+    if (this.lap) {
+      if (c.busy !== 'lap') { this.lap = false; b.reach = null; }
+      else { c.pos.set(this.chair.x, 0.56, this.chair.z - 0.36); c.vel.set(0, 0, 0); c.grounded = true; c.mode = 'ground'; c.yaw = Math.PI / 2; c.body.setNextKinematicTranslation({ x: c.pos.x, y: c.pos.y + 0.2, z: c.pos.z }); b.reach = c.pos; b.crouchT = 0.35; b.sitT = 1; this.petting = true; b.lookAt = c.pos; return; }
+    }
     b.lookAt = d < 7 ? c.pos : null;
     const reachable = c.pos.y < 0.6;
     b.shy = Math.max(0, (b.shy || 0) - dt); this.petting = b.state === 'pet' && d < 1.1;
     if (this.hissNow && d < 4 && (b.state === 'come' || b.state === 'pet')) { b.state = 'idle'; b.crouchT = 0; b.shy = 14; this.say(b, 'Oj, dobrze już, nie ruszam', 2.2); }
     switch (b.state) {
+      case 'toDoor': { // podejdź do drzwi z tej strony, po której jesteś, i otwórz
+        const p = b.inside ? this.wpIn : this.wpOut; b.sitT = 0;
+        if (b.goto(p, dt, 1.6, 0.3) < 0.45) { this.openDoor(12); this.say(b, catInside ? 'No idź, idź' : 'Wchodź, kocie', 2); b.state = 'idle'; b.planT = Math.max(b.planT, 20); }
+        else if (b.t <= 0) b.state = 'idle';
+        break;
+      }
+      case 'move': // przejście do domu albo na dwór
+        b.sitT = 0; b.crouchT = 0;
+        if (this.walkPath(b, dt, 1.25)) { b.inside = !b.inside; b.state = 'idle'; b.planT = rnd(70, 110); }
+        break;
       case 'idle':
-        b.crouchT = 0; b.goto(b.home, dt, 1.1, 0.3); if (b.dist(b.home) < 0.35) b.yaw += angDiff(b.yaw, b.homeYaw) * Math.min(1, dt * 3);
-        if (b.shy <= 0 && ((meow && d < 10) || (d < 1.3 && c.speedH < 1.6 && reachable))) { b.state = 'come'; b.t = 9; this.say(b, pick(['Kici, kici!', 'O, rudzielec!', 'Chodź tu, kotku']), 2); }
+        b.crouchT = 0;
+        if (b.inside) { // siedzi na krześle w domku
+          if (b.dist(this.chair) > 1.2) { b.sitT = 0; b.goto(this.wpRoom, dt, 1.1, 0.2); }
+          else { b.sitT = 1; b.speed = 0; b.pos.lerp(this.chair, Math.min(1, dt * 5)); b.yaw += angDiff(b.yaw, Math.PI) * Math.min(1, dt * 4); }
+        } else { b.sitT = 0; b.goto(b.home, dt, 1.1, 0.3); if (b.dist(b.home) < 0.35) b.yaw += angDiff(b.yaw, b.homeYaw) * Math.min(1, dt * 3); }
+        if (b.planT <= 0 && d > 2.5) { b.path = b.inside ? [this.wpRoom, this.wpIn, this.wpOut, b.home] : [this.wpOut, this.wpIn, this.wpRoom]; b.state = 'move'; break; }
+        if (b.inside !== catInside) break; // przez ścianę nie głaszcze
+        if (b.shy <= 0 && b.inside === catInside && ((meow && d < 10) || (d < 1.3 && c.speedH < 1.6 && reachable)) && !(b.inside && b.sit > 0.5 && d < 1.3)) { b.sitT = 0; b.state = 'come'; b.t = 9; this.say(b, pick(['Kici, kici!', 'O, rudzielec!', 'Chodź tu, kotku']), 2); }
         break;
       case 'come':
         if (this.hunt.held && d < 3 && b.sayCd <= 0) { this.say(b, pick(['Fuj! Zabierz to!', 'Co ty mi tu niesiesz?!']), 2.2); b.sayCd = 5; }
@@ -231,7 +290,7 @@ export class Npcs {
         b.halt(dt); b.face(c.pos, dt, 10); b.crouchT = 1; b.reach = c.pos;
         if (d < 0.5) { const ax = b.pos.x - c.pos.x, az = b.pos.z - c.pos.z, al = Math.hypot(ax, az) || 1; b.pos.x += ax / al * 0.6 * dt; b.pos.z += az / al * 0.6 * dt; } // nie klęka na kocie
         if (d > 1.15) { b.state = 'idle'; b.crouchT = 0; }
-        else if (b.t <= 0) { b.crouchT = 0; if (!this.bowlFull && this.feedCd <= 0) { b.state = 'feed'; b.t = 12; this.say(b, 'Pewnie jesteś głodny', 2); } else b.state = 'idle'; }
+        else if (b.t <= 0) { b.crouchT = 0; if (!this.bowlFull && this.feedCd <= 0 && !b.inside) { b.state = 'feed'; b.t = 12; this.say(b, 'Pewnie jesteś głodny', 2); } else b.state = 'idle'; }
         break;
       case 'feed': {
         this._t.set(this.bowlPos.x - 0.5, 0, this.bowlPos.z + 0.25);

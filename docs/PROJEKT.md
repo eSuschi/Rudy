@@ -227,11 +227,16 @@ Zasada: po etapie 4 mały kawałek świata ma być w pełni grywalny i zabawny, 
   - Karta kota (łapka w lewym górnym rogu, PC: I): potrzeby i statystyki. Na ekranie zostają tylko trzy cienkie paski.
   - Głaskanie: człowiek zatrzymuje się 0,75 m od kota, klęka obok (nie na nim), dłoń trafia na grzbiet i przesuwa się tam i z powrotem; kot wypycha grzbiet, mruży oczy, unosi łeb. Dymek liczony od rzeczywistej wysokości postaci.
 
+- 2026-12-21 (wersja 0.9):
+  - Drzwi domku są zamknięte. Miau w promieniu 2,4 m od drzwi: Pani Basia podchodzi (z tej strony, po której jest) i otwiera na 12 s; drzwi nie zamkną się, gdy ktoś stoi w progu. Okno zostaje drugą drogą.
+  - Pani Basia ma rytm: co 70–110 s przechodzi między podwórkiem a domkiem (przez drzwi). W domku siada na brzegu łóżka; kot może wskoczyć na kolana (E / zielony przycisk), leży i mruczy do zeskoku, energia rośnie. Przez ścianę nie reaguje.
+  - Kocia lista: 19 psot i wyczynów, zaliczenie daje zabawę i komunikat; tytuły: Kociak, Łobuz (4), Postrach podwórka (8), Król dachów (13), Legenda osiedla (18). Lista i tytuł w karcie kota, zapisywane.
+
 ### Kolejka prac (realizowana po kolei)
 1. (zrobione w 0.7) Inne koty.
 2. (zrobione w 0.7) Kot do końca.
-3. Ludzie cd.: miauczenie pod drzwiami (wpuszczanie do domku), kolana, plan dnia, więcej typów i tekstów, zdjęcia telefonem.
-4. Zamieszanie i hycel; kocia lista psot (etap 6).
+3. (częściowo w 0.9: drzwi, kolana, rytm Pani Basi, kocia lista) Zostało: plan dnia pozostałych, więcej typów ludzi i tekstów.
+4. Zamieszanie i hycel.
 5. Dzielnica z brył (etap 5): ulice, bloki z klatkami, sklep rybny, park ze stawem, graf chodników, symulacja uproszczona z dala.
 6. Grafika i dźwięk (etap 7): dobór darmowych modeli CC0 w jednym stylu, paczka dla ChatGPT na tekstury i interfejs, prawdziwe próbki dźwięków.
 7. Szlif i wydanie (etap 8).
