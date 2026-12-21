@@ -142,3 +142,11 @@ button.round { pointer-events: auto; position: absolute; right: 12px; top: 10px;
 
 .npc-bubble { position: absolute; left: 0; top: 0; display: none; background: #fff; color: var(--ink); font-weight: 700; font-size: 16px; padding: 3px 12px; border-radius: 14px 14px 14px 3px; box-shadow: 0 3px 0 rgba(0,0,0,.2); white-space: nowrap; opacity: 0; transition: opacity .2s; will-change: transform; }
 .npc-bubble.on { opacity: 1; }
+
+#needs { position: absolute; left: 14px; top: 48px; display: flex; gap: 6px; font-size: 11px; color: var(--cream); letter-spacing: .04em; }
+#needs span { background: rgba(43,26,15,.66); padding: 2px 8px 5px; border-radius: 9px; display: block; }
+#needs i { display: block; width: 46px; height: 5px; background: rgba(255,255,255,.22); border-radius: 3px; overflow: hidden; margin-top: 1px; }
+#needs b { display: block; height: 100%; background: var(--orange); border-radius: 3px; transition: width .4s; }
+#needs span.low b { background: var(--red); }
+#needs.form b { background: var(--green); }
+#fps { top: 84px; }

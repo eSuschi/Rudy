@@ -149,6 +149,10 @@ export class Npcs {
     const bw = part(new THREE.CylinderGeometry(0.12, 0.1, 0.05, 16), M(0x3f6fb5), scene, 1, 1, 1, this.bowlPos.x, 0.025, this.bowlPos.z); bw.receiveShadow = true;
     this.bowlFood = part(new THREE.CylinderGeometry(0.095, 0.095, 0.02, 14), M(0x8a5a3a), scene, 1, 1, 1, this.bowlPos.x, 0.05, this.bowlPos.z); this.bowlFood.visible = false;
     this.bowlFull = false; this.feedCd = 0;
+    // miska z wodą
+    this.waterPos = new THREE.Vector3(9.25, 0, 2.95);
+    part(new THREE.CylinderGeometry(0.12, 0.1, 0.05, 16), M(0xb9c0c9), scene, 1, 1, 1, this.waterPos.x, 0.025, this.waterPos.z);
+    part(new THREE.CylinderGeometry(0.1, 0.1, 0.02, 14), new THREE.MeshStandardMaterial({ color: 0x6fb7e9, roughness: 0.15 }), scene, 1, 1, 1, this.waterPos.x, 0.045, this.waterPos.z);
     // zrzęda przy stoliku kawiarnianym + kiełbasa na talerzu
     this.zenek = new Human(world, scene, -7.85, 3, 'Pan Zenek', { shirt: 0x5d7a4a, pants: 0x3a3a3a, hair: 0x3b2a1a }); this.zenek.homeYaw = Math.PI / 2; this.zenek.yaw = Math.PI / 2;
     this.zenek.state = 'sit'; this.zenek.sitT = 1; this.anger = 0; this.sausage = null; this.sausageCd = 0; this.onTableT = 0;
@@ -176,7 +180,13 @@ export class Npcs {
     c.vel.set(dx * power, up, dz * power); c.events.push({ type: 'shoved' });
   }
   /** Co kot może zrobić przy misce. */
-  prompt() { return this.bowlFull && !this.cat.busy && this.cat.grounded && this.cat.pos.distanceTo(this.bowlPos) < 0.55 ? 'bowl' : null; }
+  prompt() {
+    const c = this.cat; if (c.busy || !c.grounded) return null;
+    if (this.bowlFull && c.pos.distanceTo(this.bowlPos) < 0.5) return 'bowl';
+    if (c.pos.distanceTo(this.waterPos) < 0.5) return 'drink';
+    return null;
+  }
+  drink() { if (this.prompt() !== 'drink') return false; this.cat.startBusy('drink', 2.6); this.cat.yaw = Math.atan2(this.waterPos.x - this.cat.pos.x, this.waterPos.z - this.cat.pos.z); return true; }
   eatBowl() { if (this.prompt() !== 'bowl') return false; this.cat.startBusy('eat', 3); this.cat.yaw = Math.atan2(this.bowlPos.x - this.cat.pos.x, this.bowlPos.z - this.cat.pos.z); this.eatingBowl = true; return true; }
 
   update(dt) {

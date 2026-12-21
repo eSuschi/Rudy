@@ -213,9 +213,16 @@ Zasada: po etapie 4 mały kawałek świata ma być w pełni grywalny i zabawny, 
 
 - 2026-12-21 (wersja 0.6): autor słusznie zwrócił uwagę, że kot poruszał się jak pies. Błąd: zwykły ruch (3,2 m/s) był galopem. Poprawka wg źródeł o chodzie kotów: zwykły ruch to chód, w którym nogi z jednej strony idą prawie razem (tylna, tuż po niej przednia), potem druga strona; ciało lekko przenosi się nad stronę podporową. Prędkość zwykłego ruchu 2,3 m/s. Galop (tylne razem, przednie razem, praca kręgosłupa) zostaje tylko w sprincie powyżej 3 m/s, bo tak koty biegają na pełnej prędkości.
 
+- 2026-12-21 (wersja 0.7):
+  - Inne koty korzystają z tego samego modelu i animacji co Rudy (paleta kolorów jako parametr), więc same siadają i myją się w bezruchu. Smoluch (czarny) pilnuje terenu przy śmietnikach: syk i koci grzbiet, potem pojedynek do 3 trafień. Zamach rywala trwa 0,38 s (czas na odskok), po trafieniu jest przez 0,8 s nietykalny, żeby nie dało się wygrać samym klikaniem. Wygrana: rywal ucieka na 45 s. Łatka (biało-szara) wita się i chodzi za Rudym.
+  - Kot: drapanie pnia i płotu (E), picie z miski, asysta na wąskich powierzchniach (kot trzyma środek płotu 7 cm, stawia łapy w jednej linii, balansuje ogonem).
+  - Potrzeby: głód, energia, zabawa. Tylko bonus: wszystkie ponad połowę = „w formie" (+8% prędkości). Zapis gry przy drzemce, przy pauzie i co 30 s; w menu „Kontynuuj" i „Nowa gra".
+  - Wygląd: niebo z gradientem, słońce, chmury, 16 tys. źdźbeł trawy w jednym wywołaniu rysowania, stokrotki.
+  - Do optymalizacji: każdy kot to ok. 60 osobnych brył (3 koty = duża część wywołań rysowania). Przy modelach docelowych zniknie; gdyby telefon zwalniał wcześniej, scalić bryły kota.
+
 ### Kolejka prac (realizowana po kolei)
-1. Inne koty: rywal z terytorium (syczenie, pojedynek na łapy), kumpel. Wymaga parametrów koloru w modelu kota.
-2. Kot do końca (etap 2): wąskie powierzchnie z asystą, drapanie, picie, drzemka jako zapis gry, potrzeby (głód, energia) jako bonusy.
+1. (zrobione w 0.7) Inne koty.
+2. (zrobione w 0.7) Kot do końca.
 3. Ludzie cd.: miauczenie pod drzwiami (wpuszczanie do domku), kolana, plan dnia, więcej typów i tekstów, zdjęcia telefonem.
 4. Zamieszanie i hycel; kocia lista psot (etap 6).
 5. Dzielnica z brył (etap 5): ulice, bloki z klatkami, sklep rybny, park ze stawem, graf chodników, symulacja uproszczona z dala.

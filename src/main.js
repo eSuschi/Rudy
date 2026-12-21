@@ -11,6 +11,8 @@ import { PreyManager } from './prey.js';
 import { Focus } from './focus.js';
 import { Hunt } from './hunt.js';
 import { Npcs } from './npc.js';
+import { Cats } from './cats.js';
+import { Needs } from './needs.js';
 import { Sound } from './audio.js';
 import { Settings } from './settings.js';
 import { UI } from './ui.js';
@@ -38,6 +40,18 @@ async function start(saved = {}) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xbfe1f5);
+  { // niebo: gradient od horyzontu do zenitu + tarcza słońca
+    const g = new THREE.SphereGeometry(180, 24, 12), col = [], top = new THREE.Color(0x4f9be0), mid = new THREE.Color(0xa9d6f5), low = new THREE.Color(0xe9f3f7), cc = new THREE.Color();
+    const pa = g.attributes.position; for (let i = 0; i < pa.count; i++) { const h = Math.max(0, pa.getY(i) / 180); cc.copy(low).lerp(mid, Math.min(1, h * 5)).lerp(top, Math.pow(h, 0.7)); col.push(cc.r, cc.g, cc.b); }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const sky = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })); sky.renderOrder = -10; scene.add(sky);
+    const sd = new THREE.Mesh(new THREE.CircleGeometry(7, 24), new THREE.MeshBasicMaterial({ color: 0xfff6d8, fog: false })); sd.position.set(9, 16, 7).normalize().multiplyScalar(170); sd.lookAt(0, 0, 0); scene.add(sd);
+    for (let i = 0; i < 9; i++) { // chmury
+      const cl = new THREE.Group(), cm = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, transparent: true, opacity: 0.92 });
+      for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), cm); b.scale.set(9 + Math.random() * 8, 3 + Math.random() * 2, 6 + Math.random() * 5); b.position.set(k * 9 - 14, Math.random() * 2, Math.random() * 6); cl.add(b); }
+      const a = i / 9 * 6.28; cl.position.set(Math.cos(a) * 130, 45 + Math.random() * 25, Math.sin(a) * 130); cl.rotation.y = -a; scene.add(cl);
+    }
+  }
   scene.fog = new THREE.Fog(0xcbe6f5, 40, 110);
   const camera = new THREE.PerspectiveCamera(58, 1, 0.05, 220);
   scene.add(new THREE.HemisphereLight(0xdcefff, 0x8a9a6a, 1.25));
@@ -65,6 +79,19 @@ async function start(saved = {}) {
     b.el.textContent = text; b.t = sec; b.el.classList.add('on');
   }
   const npcs = new Npcs(scene, world, cat, hunt, { say: npcSay, toast: (t) => ui.toast(t) });
+  const cats = new Cats(scene, world, cat, npcs, { say: npcSay, toast: (t) => ui.toast(t) });
+  const needs = new Needs();
+  // miejsce do drapania: pień albo drewniany płot tuż przed nosem
+  function scratchSpot() { if (cat.busy || !cat.grounded || cat.mode !== 'ground') return false; const f = cat.forward; return !!cat.probeWall(cat.pos.x, cat.pos.y, cat.pos.z, f.x, f.z, 0.42); }
+  let scratches = 0;
+  function worldPrompt() { return npcs.prompt() || (!hunt.held && !hunt.nearby() && scratchSpot() ? 'scratch' : null); }
+  function worldInteract() {
+    const p = worldPrompt();
+    if (p === 'bowl') return npcs.eatBowl();
+    if (p === 'drink') return npcs.drink();
+    if (p === 'scratch') { cat.startBusy('scratch', 2.2); scratches++; needs.add('fun', 0.1); sound.scratch(); return true; }
+    return false;
+  }
   world.step(); // pierwsze ułożenie świata
 
   if (saved && typeof saved.x === 'number') { cat.teleport(new THREE.Vector3(saved.x, saved.y, saved.z), saved.yaw); prey.caught = saved.caught | 0; camRig.snapBehind(cat.yaw); }
@@ -111,6 +138,7 @@ async function start(saved = {}) {
   }
   function pause() {
     if (state !== 'playing') return;
+    saveGame();
     state = 'paused'; input.enabled = false; input.clear(); input.exitLock();
     touch.setVisible(false); ui.show('pause');
   }
@@ -160,6 +188,8 @@ async function start(saved = {}) {
     { pc: `Bez celu ${K('lewy przycisk')} to pacnięcie łapą. Zrzuć coś ze stołu. ${K('F')}: miau.`, tc: '<b>Łapa</b> zrzuca rzeczy. Wskocz na stół i sprawdź. <b>Miau</b> też działa.', done: () => cat.stats.paws >= 2 },
     { pc: `Pani Basia przy domku kocha koty. Podejdź powoli albo zamiaucz (${K('F')}). Pogłaszcze i nasypie do miski.`, tc: 'Pani Basia przy domku kocha koty. Podejdź powoli albo użyj <b>Miau</b>. Pogłaszcze i nasypie do miski.', done: () => npcs.stats.pets >= 1 },
     { pc: 'Pan Zenek pilnuje kiełbasy na stoliku. Burek śpi przy budzie: stań do niego przodem i pacnij go w nos.', tc: 'Pan Zenek pilnuje kiełbasy na stoliku. Burek śpi przy budzie: stań do niego przodem i pacnij go w nos.', done: () => npcs.stats.shooed + npcs.stats.bitten + npcs.stats.dogSlaps + npcs.stats.stolen >= 1 },
+    { pc: `Przy śmietnikach rządzi czarny Smoluch. Wejdź na jego teren i wygraj pojedynek: pacaj ${K('lewym przyciskiem')}, odskakuj, gdy unosi łapę.`, tc: 'Przy śmietnikach rządzi czarny Smoluch. Wejdź na jego teren i wygraj pojedynek: <b>Łapa</b>, a gdy unosi łapę, odskocz.', done: () => cats.stats.wins + cats.stats.losses >= 1 },
+    { pc: `Stań przodem do pnia drzewa i naciśnij ${K('E')}: kot podrapie pazurami. Po płocie da się chodzić.`, tc: 'Stań przodem do pnia drzewa i naciśnij <b>Drap</b>. Po płocie da się chodzić.', done: () => scratches >= 1 },
     { pc: 'To wszystko. Zostaw kota w spokoju, a sam się umyje i położy. Plac jest twój.', tc: 'To wszystko. Zostaw kota w spokoju, a sam się umyje i położy. Plac jest twój.', done: () => (tipDone += 1 / 60) > 8 },
   ];
   function updateTips() {
@@ -199,6 +229,12 @@ async function start(saved = {}) {
     return aimPt;
   }
 
+  let napSaved = false;
+  function saveGame() { return Needs.save({ needs: needs.v, caught: prey.caught, eaten: hunt.eaten, pos: cat.grounded ? cat.pos.toArray() : null, yaw: cat.yaw, tipI, wins: cats.stats.wins }); }
+  function newGame() { Needs.clear(); needs.v = { hunger: 0.6, energy: 0.7, fun: 0.5 }; prey.caught = 0; hunt.eaten = 0; ui.setCaught(0); tipI = 0; cat.teleport(level.spawn, level.spawnYaw); camRig.snapBehind(cat.yaw); }
+  { const sv = Needs.load(); if (sv) { Object.assign(needs.v, sv.needs || {}); prey.caught = sv.caught | 0; hunt.eaten = sv.eaten | 0; ui.setCaught(prey.caught); tipI = Math.min(tips.length, sv.tipI | 0); if (sv.pos) { cat.teleport(new THREE.Vector3().fromArray(sv.pos), sv.yaw); camRig.snapBehind(cat.yaw); } $('m-new').classList.remove('hidden'); $('m-play').textContent = 'Kontynuuj'; } }
+  $('m-new').onclick = () => { newGame(); startGame(); };
+
   // ----- krok symulacji -----
   const EMPTY = () => ({ mx: 0, my: 0, held: new Set(), pressed: new Set(), released: new Set(), aim: null });
   function tick() {
@@ -209,7 +245,7 @@ async function start(saved = {}) {
       if (s.pressed.has('lock')) focus.toggleLock(prey.targets(), cat);
       if (s.pressed.has('next')) focus.next(prey.targets(), cat);
       if (s.pressed.has('meow')) cat.meow(1);
-      if (s.pressed.has('interact')) { if (!npcs.eatBowl()) hunt.interact(); }
+      if (s.pressed.has('interact')) { if (!worldInteract()) hunt.interact(); }
       if (s.pressed.has('paw') && hunt.struggle) hunt.slam();
       else if (s.pressed.has('paw') && cat.mode !== 'charge' && !cat.busy) {
         if (hunt.carrying) hunt.toss();
@@ -224,6 +260,8 @@ async function start(saved = {}) {
     for (const ev of prey.events) if (ev.type === 'caught' && !ev._h) { ev._h = true; hunt.onCatch(ev.prey, ev.inFlight); }
     hunt.update(SIM_DT);
     npcs.update(SIM_DT);
+    cats.update(SIM_DT);
+    if (state === 'playing') { const w = needs.update(SIM_DT, cat, rig); if (w) ui.toast(w, 2.6); }
     world.step();
     level.sync();
   }
@@ -248,11 +286,12 @@ async function start(saved = {}) {
     let look = null;
     if (tgt && playing) look = lookAt.set(tgt.pos.x, tgt.pos.y + 0.04, tgt.pos.z);
     if (playing && cat.mode === 'charge' && cat.hasAim) look = lookAt.copy(cat.aim);
-    rig.pinning = !!(hunt.held && (hunt.held.state === 'pinned' || hunt.held.state === 'eating')); rig.noRest = !!hunt.held || !!npcs.threat;
-    rig.archT = !!npcs.threat && cat.speedH < 2.2 && !cat.busy; if (npcs.threat && playing && !cat.busy) look = lookAt.set(npcs.threat.pos.x, 0.45, npcs.threat.pos.z);
+    rig.pinning = !!(hunt.held && (hunt.held.state === 'pinned' || hunt.held.state === 'eating')); rig.noRest = !!hunt.held || !!npcs.threat || !!cats.threat;
+    const thr = cats.threat || npcs.threat;
+    rig.archT = !!thr && cat.speedH < 2.2 && !cat.busy; if (thr && playing && !cat.busy) look = lookAt.set(thr.pos.x, thr === cats.threat ? 0.22 : 0.45, thr.pos.z);
     if (cat.busy && hunt.held) look = null;
     rig.update(dt, cat, rpos, ryaw, look, world);
-    prey.render(dt); hunt.render(dt, performance.now() / 1000); npcs.render(dt, performance.now() / 1000);
+    prey.render(dt); hunt.render(dt, performance.now() / 1000); npcs.render(dt, performance.now() / 1000); cats.render(dt);
     for (const [a, b] of bubbles) {
       if (b.t <= 0) continue;
       b.t -= dt; if (b.t <= 0) { b.el.classList.remove('on'); continue; }
@@ -268,12 +307,14 @@ async function start(saved = {}) {
       else if (ev.type === 'land') { if (ev.impact > 3) sound.land(ev.impact); }
       else if (ev.type === 'paw') sound.paw();
       else if (ev.type === 'meow') { sound.meow(ev.strength); ui.say(); }
-      else if (ev.type === 'climb') sound.blip(420, 0.06, 'triangle', 0.07, 1.4);
+      else if (ev.type === 'climb') { needs.add('fun', 0.04); sound.blip(420, 0.06, 'triangle', 0.07, 1.4); }
+      else if (ev.type === 'busyEnd' && ev.done && ev.what === 'drink') { needs.add('hunger', 0.08); ui.toast('Napił się'); }
+      else if (ev.type === 'paw' && ev.hits > 0) needs.add('fun', 0.03);
       else if (ev.type === 'shoved') sound.hiss();
     }
     cat.events.length = 0;
     for (const ev of prey.events) {
-      if (ev.type === 'caught') { sound.caught(); ui.setCaught(prey.caught); ui.toast(ev.inFlight ? 'Złapany w locie!' : ev.prey.kind === 'butterfly' ? 'Motyl złapany!' : ev.prey.kind === 'mouse' ? 'Mysz złapana!' : ev.prey.kind === 'pigeon' ? 'Gołąb złapany!' : 'Wróbel złapany!'); if (focus.locked === ev.prey) focus.locked = null; }
+      if (ev.type === 'caught') { needs.add('fun', 0.22); sound.caught(); ui.setCaught(prey.caught); ui.toast(ev.inFlight ? 'Złapany w locie!' : ev.prey.kind === 'butterfly' ? 'Motyl złapany!' : ev.prey.kind === 'mouse' ? 'Mysz złapana!' : ev.prey.kind === 'pigeon' ? 'Gołąb złapany!' : 'Wróbel złapany!'); if (focus.locked === ev.prey) focus.locked = null; }
       else if (ev.type === 'flee') { sound.flee(); if (ev.dodged) ui.toast('Uciekł! Był zbyt czujny'); }
     }
     prey.events.length = 0;
@@ -281,28 +322,37 @@ async function start(saved = {}) {
       if (ev.type === 'bite') sound.blip(180, 0.07, 'square', 0.07, 0.6);
       else if (ev.type === 'shake') sound.blip(320, 0.04, 'triangle', 0.04, 0.7);
       else if (ev.type === 'tear') sound.blip(240, 0.06, 'sawtooth', 0.04, 0.5);
-      else if (ev.type === 'toss' || ev.type === 'take') sound.paw();
-      else if (ev.type === 'eaten') { sound.blip(520, 0.12, 'triangle', 0.1, 1.3); ui.toast('Zjedzone'); }
+      else if (ev.type === 'toss' || ev.type === 'take') { sound.paw(); needs.add('fun', 0.05); }
+      else if (ev.type === 'eaten') { needs.add('hunger', 0.42); sound.blip(520, 0.12, 'triangle', 0.1, 1.3); ui.toast('Zjedzone'); }
       else if (ev.type === 'struggle') { sound.flee(); ui.toast('Wyrywa się! Dociśnij łapą', 1.6); }
       else if (ev.type === 'slam') { sound.paw(); cat.events.push({ type: 'slap' }); }
       else if (ev.type === 'escaped') { sound.flee(); ui.setCaught(prey.caught); ui.toast(ev.kind === 'mouse' ? 'Mysz się wyrwała!' : 'Wyrwał się i odleciał!'); }
     }
     hunt.events.length = 0;
     for (const ev of npcs.events) {
-      if (ev.type === 'purr') sound.purr();
+      if (ev.type === 'purr') { sound.purr(); needs.add('fun', 0.15); }
       else if (ev.type === 'bark') sound.bark();
       else if (ev.type === 'hiss') sound.hiss();
       else if (ev.type === 'yelp') sound.blip(900, 0.25, 'triangle', 0.12, 0.5);
       else if (ev.type === 'broom') sound.blip(140, 0.12, 'square', 0.1, 0.5);
     }
     npcs.events.length = 0;
+    for (const ev of cats.events) {
+      if (ev.type === 'hiss') sound.hiss();
+      else if (ev.type === 'yowl') sound.meow(1.4, 0.62);
+      else if (ev.type === 'hit') { sound.paw(); prey.puff(ev.pos, 0x2a2623, 5); needs.add('fun', 0.06); }
+      else if (ev.type === 'ouch') { sound.hiss(); }
+      else if (ev.type === 'win') { sound.caught(); needs.add('fun', 0.4); }
+      else if (ev.type === 'purr') sound.purr();
+    }
+    cats.events.length = 0;
     // podpowiedź, co zrobić ze zdobyczą
     const st = hunt.struggle;
-    const pr = !playing ? null : st ? 'hold' : npcs.prompt() || hunt.prompt();
-    ui.prompt(pr === 'hold' ? `Wyrywa się! ${wantTouch() ? 'Trzymaj!' : 'Lewy przycisk'}  ${'■'.repeat(Math.round(st.esc * 8)).padEnd(8, '□')}` : pr === 'bowl' ? (wantTouch() ? '' : 'E: jedz z miski') : pr === 'eat' ? (wantTouch() ? '' : 'E: zjedz · lewy przycisk: podrzuć') : pr === 'take' ? (wantTouch() ? '' : 'E: weź w pysk · lewy przycisk: pacnij') : cat.busy === 'eat' && !wantTouch() ? 'Spacja: zostaw' : '');
-    const eb = $('tb-eat'); const showEat = wantTouch() && !!pr && pr !== 'hold';
+    const pr = !playing ? null : st ? 'hold' : cats.fight ? 'fight' : worldPrompt() || hunt.prompt();
+    ui.prompt(pr === 'hold' ? `Wyrywa się! ${wantTouch() ? 'Trzymaj!' : 'Lewy przycisk'}  ${'■'.repeat(Math.round(st.esc * 8)).padEnd(8, '□')}` : pr === 'fight' ? cats.status() : pr === 'bowl' ? (wantTouch() ? '' : 'E: jedz z miski') : pr === 'drink' ? (wantTouch() ? '' : 'E: pij') : pr === 'scratch' ? (wantTouch() ? '' : 'E: drap pazurami') : pr === 'eat' ? (wantTouch() ? '' : 'E: zjedz · lewy przycisk: podrzuć') : pr === 'take' ? (wantTouch() ? '' : 'E: weź w pysk · lewy przycisk: pacnij') : cat.busy === 'eat' && !wantTouch() ? 'Spacja: zostaw' : '');
+    const eb = $('tb-eat'); const showEat = wantTouch() && !!pr && pr !== 'hold' && pr !== 'fight';
     if (eb.classList.contains('hidden') === showEat) eb.classList.toggle('hidden', !showEat);
-    if (showEat) { const tx = pr === 'eat' ? 'Jedz' : 'Weź'; if (eb.textContent !== tx) eb.textContent = tx; }
+    if (showEat) { const tx = pr === 'eat' || pr === 'bowl' ? 'Jedz' : pr === 'drink' ? 'Pij' : pr === 'scratch' ? 'Drap' : 'Weź'; if (eb.textContent !== tx) eb.textContent = tx; }
 
     focus.update(prey.targets(), cat, playing, wantTouch() ? 'Skok!' : 'Skacz: lewy przycisk');
 
@@ -334,6 +384,15 @@ async function start(saved = {}) {
     _v.copy(rig.headPos); _v.y += 0.08; _v.project(camera);
     bxy.x = (_v.x * 0.5 + 0.5) * innerWidth; bxy.y = (-_v.y * 0.5 + 0.5) * innerHeight;
     ui.update(dt, bxy);
+    ui.needs(needs.v, needs.inForm);
+    if (cat.busy === 'drink' && Math.sin(performance.now() * 0.02) > 0.95) sound.lap();
+    // zapis: przy drzemce i co pół minuty
+    if (playing) {
+      needs.saveT -= dt;
+      const napping = rig.sleep > 0.9;
+      if ((napping && !napSaved) || needs.saveT <= 0) { needs.saveT = 30; if (saveGame() && napping && !napSaved) ui.toast('Drzemka. Gra zapisana', 2.4); }
+      napSaved = napping;
+    }
     updateTips();
 
     if (draw) renderer.render(scene, camera);
@@ -372,7 +431,7 @@ async function start(saved = {}) {
 
   // narzędzia do testów automatycznych
   window.__rudy = {
-    THREE, cat, rig, camRig, input, focus, prey, hunt, npcs, level, world, settings, ui, TUNE, renderer, scene, camera,
+    THREE, cat, rig, camRig, input, focus, prey, hunt, npcs, cats, needs, level, world, settings, ui, TUNE, renderer, scene, camera,
     get state() { return state; }, startGame, pause,
     /** Wykonaj n kroków symulacji; rysuj tylko ostatnią klatkę. */
     advance(n, draw = true) { for (let i = 0; i < n; i++) { handleMenuKeys(); tick(); render(SIM_DT, 1, draw && i === n - 1); } },

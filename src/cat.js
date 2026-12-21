@@ -272,7 +272,7 @@ export class Cat {
       }
     } else {
       // ----- zwykły ruch -----
-      const spd = this.sprinting ? TUNE.sprint : this.stalk ? TUNE.stalk : TUNE.trot;
+      const spd = (this.sprinting ? TUNE.sprint : this.stalk ? TUNE.stalk : TUNE.trot) * (this.buff || 1) * (this.onBeam && !this.sprinting ? 0.8 : 1);
       // analog: do połowy wychylenia spacer, dalej płynnie do kłusu
       let scale = m;
       if (!this.sprinting && !this.stalk) scale = m < 0.5 ? (m / 0.5) * (TUNE.walk / TUNE.trot) : THREE.MathUtils.lerp(TUNE.walk / TUNE.trot, 1, (m - 0.5) / 0.5);
@@ -368,7 +368,9 @@ export class Cat {
       }
       this.sinceGround = 0;
       if (this.mode === 'air') this.mode = 'ground';
+      this.beamAssist(dt);
     } else {
+      this.onBeam = false;
       this.sinceGround += dt;
       if (this.mode === 'ground') this.mode = 'air';
       // przeszkoda w locie: najpierw krawędź (wciągnięcie), potem wspinaczka
@@ -380,6 +382,21 @@ export class Cat {
       }
     }
     if (this.pos.y < -20) this.teleport(new THREE.Vector3(0, 0.5, 6));
+  }
+
+  /** Wąska powierzchnia (płot, poręcz): kot trzyma się środka, żeby nie spaść przy byle ruchu. */
+  beamAssist(dt) {
+    const sp = Math.hypot(this.vel.x, this.vel.z);
+    const fx = sp > 0.2 ? this.vel.x / sp : Math.sin(this.yaw), fz = sp > 0.2 ? this.vel.z / sp : Math.cos(this.yaw);
+    const lx = fz, lz = -fx, y = this.pos.y + 0.12, w = 0.06;
+    const down = (ox, oz) => !!this.world.castRay(new RAPIER.Ray({ x: this.pos.x + ox, y, z: this.pos.z + oz }, { x: 0, y: -1, z: 0 }), 0.3, true, QF.NO_DYNAMIC | QF.NO_SENSORS, undefined, this.collider);
+    const L = down(lx * w, lz * w), R = down(-lx * w, -lz * w);
+    this.onBeam = !L || !R;
+    if (L === R) return;
+    if (down(lx * (L ? 0.3 : -0.3), lz * (L ? 0.3 : -0.3))) { this.onBeam = false; return; } // zwykła krawędź szerokiej powierzchni
+    const k = (L ? 1 : -1) * 0.9 * dt; // przesuń w stronę, gdzie jest oparcie
+    this.pos.x += lx * k; this.pos.z += lz * k;
+    this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.pos.y + CAT_FEET, z: this.pos.z });
   }
 
   /** Czy pod środkiem kota naprawdę jest podłoże (a nie sama krawędź, o którą zahaczył bokiem). */

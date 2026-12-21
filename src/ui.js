@@ -56,6 +56,11 @@ export class UI {
     if (this.tipText.innerHTML !== html) { this.tipEl.classList.add('hidden'); void this.tipEl.offsetWidth; this.tipText.innerHTML = html; this.tipStep.textContent = step; }
     this.tipEl.classList.remove('hidden');
   }
+  needs(v, inForm) {
+    if (!this._nb) this._nb = ['hunger', 'energy', 'fun'].map((k) => document.getElementById('n-' + k));
+    ['hunger', 'energy', 'fun'].forEach((k, i) => { const w = Math.round(v[k] * 100); if (this._nb[i]._w !== w) { this._nb[i]._w = w; this._nb[i].style.width = w + '%'; this._nb[i].parentNode.classList.toggle('low', w < 20); } });
+    const el = document.getElementById('needs'); if (el._f !== inForm) { el._f = inForm; el.classList.toggle('form', inForm); }
+  }
   prompt(text) { if (this._pr === text) return; this._pr = text; const el = document.getElementById('prompt'); el.textContent = text; el.classList.toggle('on', !!text); }
   say(sec = 0.9) { this.bubbleT = sec; this.bubble.classList.add('on'); }
   update(dt, bubbleXY) {

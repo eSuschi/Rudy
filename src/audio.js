@@ -11,9 +11,9 @@ export class Sound {
   }
   setVolume(v) { this.volume = v; if (this.master) this.master.gain.value = v; }
 
-  meow(strength = 1) {
+  meow(strength = 1, pitch = 1) {
     if (!this.ensure() || this.volume <= 0) return;
-    const c = this.ctx, t = c.currentTime, dur = 0.42 + 0.3 * strength, base = 560 + Math.random() * 90;
+    const c = this.ctx, t = c.currentTime, dur = 0.42 + 0.3 * strength, base = (560 + Math.random() * 90) * pitch;
     const g = c.createGain(); g.connect(this.master);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.32, t + 0.05);
     g.gain.setValueAtTime(0.32, t + dur * 0.55); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
@@ -47,6 +47,8 @@ export class Sound {
     const g = c.createGain(); g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(f); f.connect(g); g.connect(this.master); src.start(t);
   }
+  scratch() { for (let i = 0; i < 5; i++) setTimeout(() => this.noise(0.12, 2600, 2, 0.12), i * 190); }
+  lap() { this.blip(500, 0.04, 'sine', 0.05, 1.6); }
   hiss() { this.noise(0.45, 5200, 1.2, 0.3); }
   bark() { this.blip(330, 0.11, 'square', 0.13, 0.55); this.noise(0.1, 900, 1, 0.12); }
   purr() {

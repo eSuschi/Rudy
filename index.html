@@ -17,6 +17,7 @@
 <!-- HUD -->
 <div id="hud" class="hidden">
   <div id="counter"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#paw"/></svg><span>Złapane: <b id="caught">0</b></span></div>
+  <div id="needs" title="Gdy wszystkie paski są ponad połowę, kot jest w formie i biega szybciej"><span>Głód<i><b id="n-hunger"></b></i></span><span>Energia<i><b id="n-energy"></b></i></span><span>Zabawa<i><b id="n-fun"></b></i></span></div>
   <button id="btn-pause" class="round" aria-label="Pauza">II</button>
   <div id="tip" class="hidden"><span id="tip-step"></span><p id="tip-text"></p></div>
   <div id="toast"></div>
@@ -55,10 +56,11 @@
     <p class="tag">Jesteś kotem. Rób, co chcesz.</p>
     <nav>
       <button class="big primary" id="m-play">Graj</button>
+      <button class="big hidden" id="m-new">Nowa gra</button>
       <button class="big" id="m-settings">Ustawienia</button>
       <button class="big" id="m-help">Sterowanie</button>
     </nav>
-    <p class="ver">prototyp 0.6 · plac testowy z brył</p>
+    <p class="ver">prototyp 0.7 · plac testowy z brył</p>
   </div>
 </div>
 
@@ -127,7 +129,7 @@
           <dt>C</dt><dd>skradanie</dd>
           <dt>Q / Tab</dt><dd>namierz cel / kolejny cel</dd>
           <dt>Lewy przycisk</dt><dd>łapa, a przy namierzonym celu skok na niego</dd>
-          <dt>E</dt><dd>zjedz zdobycz albo weź ją w pysk</dd>
+          <dt>E</dt><dd>zjedz, weź w pysk, pij, drap pazurami</dd>
           <dt>F</dt><dd>miau</dd>
           <dt>Esc</dt><dd>pauza</dd>
         </dl>

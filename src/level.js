@@ -234,6 +234,28 @@ export function buildLevel(scene, world) {
     addMesh(new THREE.IcosahedronGeometry(1, 1), mat.hedge, x, r * 0.55, z, r, r * 0.7, r);
   }
 
+  // ---------- trawa (jedno wywołanie rysowania, bez kolizji) ----------
+  {
+    const N = 16000, blade = new THREE.ConeGeometry(0.022, 0.1, 3, 1); blade.translate(0, 0.05, 0);
+    const grass = new THREE.InstancedMesh(blade, new THREE.MeshStandardMaterial({ roughness: 1 }), N);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), col = new THREE.Color();
+    let n = 0, guard = 0;
+    while (n < N && guard++ < N * 4) {
+      const x = (Math.random() - 0.5) * 60, z = (Math.random() - 0.5) * 60;
+      if (Math.abs(x) < 10.3 && z > -10.3 && z < 6.3) continue;                 // placyk
+      if (x > 9.6 && x < 16.4 && z > 2.1 && z < 7.9) continue;                  // domek
+      if (Math.abs(x) < 8.2 && z < -15.8 && z > -22.2) continue;                // blok
+      e.set((Math.random() - 0.5) * 0.5, Math.random() * 6.28, (Math.random() - 0.5) * 0.5); q.setFromEuler(e);
+      const h = 0.5 + Math.random() * 0.9; sc.set(1, h, 1); ps.set(x, 0, z); m4.compose(ps, q, sc); grass.setMatrixAt(n, m4);
+      col.setHSL(0.26 + Math.random() * 0.06, 0.38 + Math.random() * 0.15, 0.3 + Math.random() * 0.14); grass.setColorAt(n, col); n++;
+    }
+    grass.count = n; grass.receiveShadow = true; grass.frustumCulled = false; group.add(grass);
+    // stokrotki
+    const fl = new THREE.InstancedMesh(new THREE.SphereGeometry(0.022, 6, 4), new THREE.MeshStandardMaterial({ roughness: 0.8 }), 260);
+    for (let i = 0; i < 260; i++) { const x = (Math.random() - 0.5) * 58, z = 9 + Math.random() * 20; m4.makeTranslation(x, 0.12 + Math.random() * 0.05, z); fl.setMatrixAt(i, m4); fl.setColorAt(i, col.set(Math.random() < 0.7 ? 0xffffff : 0xf2c43d)); }
+    group.add(fl);
+  }
+
   // ---------- dane dla zwierzyny ----------
   const perches = [
     new THREE.Vector3(6.6, 1.76, 13), new THREE.Vector3(5, 2.61, 11.5), new THREE.Vector3(3.4, 3.36, 13.4),
