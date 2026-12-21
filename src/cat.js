@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RAPIER, G_WORLD, G_PROP, G_CAT, cg, QF, SIM_DT } from './physics.js';
 
 export const TUNE = {
-  walk: 1.2, trot: 3.2, sprint: 7.5, stalk: 0.75,
+  walk: 1.0, trot: 2.3, sprint: 7.5, stalk: 0.75,
   accel: 26, decel: 34, airAccel: 9,
   gravity: 22, maxFall: 26,
   jumpV: 7.55, jumpCutV: 3.0, coyote: 0.1, buffer: 0.12,
@@ -79,7 +79,7 @@ export class Cat {
     if (this.mode === 'charge') return 0.1;
     if (!this.grounded) return 0.3;
     if (this.stalk) return 0.06 + this.speedH * 0.12;
-    return (this.speedH < 0.05 ? 0.1 : 0.18) + this.speedH / 3.2;
+    return (this.speedH < 0.05 ? 0.1 : 0.18) + this.speedH / 2.6;
   }
 
   teleport(p, yaw) {

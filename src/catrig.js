@@ -201,13 +201,16 @@ export class CatRig {
     if (Math.abs(angDiff(this.hipYaw, yaw)) > 0.75) this.hipYaw = yaw - Math.sign(angDiff(this.hipYaw, yaw)) * 0.75;
 
     // ----- chód: wybór i faza -----
-    const gait = cat.stalk ? GAITS.walk : speed < 1.3 ? GAITS.walk : speed < 2.5 ? GAITS.trot : GAITS.gallop;
-    const isGallop = gait === GAITS.gallop;
+    // Chód kota: nogi z jednej strony idą prawie razem (tylna, zaraz po niej przednia), potem druga strona.
+    // Im szybciej, tym bardziej „razem". Galop dopiero w pełnym biegu.
+    const isGallop = !cat.stalk && speed > 3.0;
+    const ip = cat.stalk ? 0.27 : lerp(0.27, 0.09, clamp(speed / 2.3, 0, 1));
+    const gait = isGallop ? GAITS.gallop : { off: [ip, 0.5 + ip, 0, 0.5], duty: lerp(0.66, 0.5, clamp(speed / 2.3, 0, 1)) };
     const k = 1 - Math.exp(-7 * dt);
     for (let i = 0; i < 4; i++) { let d = gait.off[i] - this.off[i]; if (d > 0.5) d -= 1; if (d < -0.5) d += 1; this.off[i] = (this.off[i] + d * k + 1) % 1; }
-    const dutyT = cat.stalk ? 0.72 : isGallop ? lerp(0.3, 0.18, clamp((speed - 2.5) / 5, 0, 1)) : gait.duty;
+    const dutyT = cat.stalk ? 0.72 : isGallop ? lerp(0.3, 0.18, clamp((speed - 3) / 4.5, 0, 1)) : gait.duty;
     this.duty += (dutyT - this.duty) * k;
-    const stride = cat.stalk ? 0.3 : isGallop ? 0.55 + 0.145 * speed : 0.24 + 0.2 * speed;
+    const stride = cat.stalk ? 0.3 : isGallop ? 0.55 + 0.145 * speed : 0.27 + 0.14 * speed;
     const moving = speed > 0.12 && !air && !mantling && !climbing;
     if (moving) this.phase = (this.phase + speed / stride * dt) % 1;
     this.gal = damp(this.gal, isGallop && moving ? 1 : 0, 8, dt);
@@ -234,11 +237,13 @@ export class CatRig {
     } else {
       fwF.copy(F); fwH.copy(Fh); dn.copy(UP);
       const bobAmp = moving ? (isGallop ? 0.009 : 0.007) : 0;
-      const bob = Math.sin(this.phase * Math.PI * (isGallop ? 2 : 4)) * bobAmp;
+      const bob = Math.sin(this.phase * Math.PI * (isGallop ? 2 : 4)) * bobAmp * (isGallop ? 1 : 0.6);
       let hgt = STAND * (1 - 0.4 * this.crouch) * (1 - 0.5 * this.squash) + bob + (moving ? 0 : breathe * 0.5);
       hgt -= 0.018 * gal; hgt += 0.03 * this.arch;
       hgt = lerp(hgt, 0.168, sitE); hgt = lerp(hgt, 0.088, this.lie); hgt = lerp(hgt, 0.135, this.eatK);
       this.B.copy(pos); this.B.y += hgt;
+      const swayK = moving && !isGallop ? clamp(speed / 1.5, 0, 1) : 0;
+      this.B.addScaledVector(S, Math.cos(this.phase * Math.PI * 2 + 0.6) * 0.011 * swayK);
       let pitchT = 0;
       if (air) pitchT = clamp(cat.vel.y * 0.055, -0.55, 0.5);
       else if (mantling) pitchT = 0.6;
@@ -468,7 +473,7 @@ export class CatRig {
       // kąt uniesienia odcinka: w górę „znak zapytania", nisko przy skradaniu, prosto w biegu
       const happy = lerp(0.9, 2.3, u), low = lerp(-0.25, 0.25, u), run = lerp(0.25, -0.1, u), fly = lerp(0.5, 1.0, u);
       let el = lerp(happy, low, this.hunt);
-      el = lerp(el, run, clamp((speed - 2.5) / 3, 0, 1));
+      el = lerp(el, run, clamp((speed - 3.2) / 3, 0, 1));
       el = lerp(el, fly, this.air);
       el = lerp(el, lerp(0.15, -0.05, u), Math.max(this.sit, this.lie));
       el = lerp(el, lerp(0.35, 1.1, u), this.climb);

@@ -5,7 +5,7 @@ export default async ({ ev }) => {
     for (const [x, z, yaw, sprint] of [[22, 25, Math.PI, 0], [25, 25, Math.PI, 1], [-25, 25, Math.PI / 2, 1], [-20, 24, 1.87, 0]]) {
       c.teleport(new V(x, 0.05, z), yaw); r.camRig.yaw = yaw + Math.PI; inp.touchMove.y = 0; r.advance(30, false);
       inp.touchMove.y = 1; if (sprint) inp.press('sprint'); r.advance(30, false);
-      const top = sprint ? 7.5 : 3.2;
+      const top = sprint ? 7.5 : 2.3;
       for (let i = 0; i < 330; i++) { r.advance(1, false); ticks++; if (c.speedH < top - 0.2) stalls++; if (!c.grounded) air++; }
       if (yaw === Math.PI) drift = Math.max(drift, Math.abs(c.pos.x - x));
       inp.touchMove.y = 0; inp.release('sprint');

@@ -211,6 +211,8 @@ Zasada: po etapie 4 mały kawałek świata ma być w pełni grywalny i zabawny, 
   - Pies: koty się psów nie boją. Gdy kot stoi przodem, robi koci grzbiet (ogon nastroszony, uszy po sobie, syk), a pies trzyma dystans i po kilku sekundach odpuszcza. Pacnięcie w nos: odskok; drugie: pies zmyka do budy na 40 s. Capnięcie tylko gdy kot ucieka albo stoi tyłem, i jest lekkie.
   - Zabawa łapą: trącenie, pacnięcie, podbicie w górę (na zmianę); działa też na jedzenie. W skradaniu łapa tylko delikatnie popycha przedmioty (zsuwanie rzeczy ze stołu po kociemu).
 
+- 2026-12-21 (wersja 0.6): autor słusznie zwrócił uwagę, że kot poruszał się jak pies. Błąd: zwykły ruch (3,2 m/s) był galopem. Poprawka wg źródeł o chodzie kotów: zwykły ruch to chód, w którym nogi z jednej strony idą prawie razem (tylna, tuż po niej przednia), potem druga strona; ciało lekko przenosi się nad stronę podporową. Prędkość zwykłego ruchu 2,3 m/s. Galop (tylne razem, przednie razem, praca kręgosłupa) zostaje tylko w sprincie powyżej 3 m/s, bo tak koty biegają na pełnej prędkości.
+
 ### Kolejka prac (realizowana po kolei)
 1. Inne koty: rywal z terytorium (syczenie, pojedynek na łapy), kumpel. Wymaga parametrów koloru w modelu kota.
 2. Kot do końca (etap 2): wąskie powierzchnie z asystą, drapanie, picie, drzemka jako zapis gry, potrzeby (głód, energia) jako bonusy.
