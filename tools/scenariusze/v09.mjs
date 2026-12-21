@@ -13,8 +13,8 @@ export default async ({ ev, shot }) => {
   S(await ev(() => { const r = __rudy, c = r.cat, n = r.npcs, b = n.basia, V = r.THREE.Vector3; c.teleport(new V(14.8, 0, 6.6), Math.PI); r.advance(5, false); b.planT = 0; b.state = 'idle'; let t = 0; const log = [];
     while (t < 2400 && !(b.inside && b.sit > 0.9)) { r.advance(1, false); t++; if (t % 200 === 0) log.push(b.state + '@' + b.pos.x.toFixed(1) + ',' + b.pos.z.toFixed(1)); }
     return { t, inside: b.inside, sit: +b.sit.toFixed(2), log, door: +n.door.ang.toFixed(2) }; }));
-  S(await ev(() => { const r = __rudy, c = r.cat, n = r.npcs, V = r.THREE.Vector3; c.teleport(new V(14.3, 0, 4.9), Math.PI); r.advance(20, false); const pr = n.prompt();
-    r.input.press('interact'); r.advance(1, false); r.input.release('interact'); r.camRig.yaw = Math.PI / 2 + 2.2; r.camRig.pitch = 0.3; r.camRig.dist = 2.2; r.advance(90);
+  S(await ev(() => { const r = __rudy, c = r.cat, n = r.npcs, V = r.THREE.Vector3; c.teleport(new V(12.2, 0, 5.8), Math.PI); r.advance(20, false); const pr = n.prompt();
+    r.input.press('interact'); r.advance(1, false); r.input.release('interact'); r.camRig.yaw = Math.PI + 0.7; r.camRig.pitch = 0.3; r.camRig.dist = 2.2; r.advance(90);
     return { pr, busy: c.busy, y: +c.pos.y.toFixed(2), lie: +r.rig.lie.toFixed(2), laps: n.stats.laps }; }));
   await shot('d_lap');
   S(await ev(() => { const r = __rudy, c = r.cat; r.input.press('jump'); r.advance(2, false); r.input.release('jump'); r.advance(60, false); return { busy: c.busy, y: +c.pos.y.toFixed(2), grounded: c.grounded, lap: r.npcs.lap, done: [...r.questDone] }; }));
