@@ -32,8 +32,20 @@ class CatNpc {
   }
   halt(dt) { const s = this.s; s.speedH += (0 - s.speedH) * Math.min(1, dt * 12); s.vel.set(0, 0, 0); s.turnRate = 0; s.sprinting = false; }
   swat() { this.s.pawSide = -this.s.pawSide; this.s.events.push({ type: 'paw' }); }
+  /** Odskok: krótki lot po paraboli. */
+  hop(vy, vx = 0, vz = 0) { this.airT = true; this.vy = vy; this.hx = vx; this.hz = vz; }
+  phys(dt) {
+    if (!this.airT) return;
+    this.vy -= 22 * dt; this.pos.y += this.vy * dt; this.pos.x += this.hx * dt; this.pos.z += this.hz * dt; this.s.vel.y = this.vy; this.s.grounded = false;
+    if (this.pos.y <= 0) { this.pos.y = 0; this.airT = false; this.s.grounded = true; this.s.vel.y = 0; this.s.events.push({ type: 'land', impact: 4 }); }
+  }
+  /** Poza i nastrój na tę klatkę. */
+  fx(o = {}) { const r = this.rig; r.puffT = !!o.puff; r.lashT = !!o.lash; r.cowerT = !!o.cower; r.tailUpT = !!o.tailUp; r.buntT = !!o.bunt; r.boxT = !!o.box; r.bowT = !!o.bow; r.rollT = !!o.roll; r.spinT = o.spin || 0; r.kickT = !!o.kick; r.archT = !!o.arch; }
+  /** Krąż wokół punktu, bokiem do niego. */
+  orbit(c, R, dir, speed, dt) { const a = Math.atan2(this.pos.z - c.z, this.pos.x - c.x) + dir * 0.7; this.goto(_o.set(c.x + Math.cos(a) * R, 0, c.z + Math.sin(a) * R), dt, speed, 0.05); }
   render(dt) { this.rig.update(dt, this.s, this.pos, this.s.yaw, this.look, this.world); this.s.events.length = 0; }
 }
+const _o = new THREE.Vector3();
 
 export class Cats {
   /** api: { say(agent,text,sec), toast(text) } */
@@ -49,92 +61,200 @@ export class Cats {
   }
 
   /** Tekst stanu pojedynku do podpowiedzi. */
-  status() { const f = this.fight; if (!f) return ''; const dots = (n) => '●'.repeat(3 - n) + '○'.repeat(n); return `Pojedynek  Rudy ${dots(f.me)}  ${dots(f.him)} Smoluch`; }
+  status() {
+    const f = this.fight; if (!f) return '';
+    if (this.clinch) return `Kotłowanina! Klep łapą!  ${'■'.repeat(Math.round(Math.max(0, this.clinch.m) * 8)).padEnd(8, '□')}`;
+    const dots = (n) => '●'.repeat(3 - n) + '○'.repeat(n); return `Pojedynek  Rudy ${dots(f.me)}  ${dots(f.him)} Smoluch`;
+  }
+  /** Gracz klepie łapą w kotłowaninie. */
+  mash() { if (this.clinch) { this.clinch.m += 0.085; this.events.push({ type: 'mash' }); } }
 
   update(dt) {
     const c = this.cat; let paw = null, meow = false; this.hissNow = false;
     for (const ev of c.events) { if (ev._cats) continue; ev._cats = true; if (ev.type === 'paw') paw = ev; if (ev.type === 'meow') meow = true; if (ev.type === 'hiss') this.hissNow = true; }
-    this.updateRival(dt, paw); this.updateBuddy(dt, meow);
+    for (const k of this.list) k.phys(dt);
+    this.updateRival(dt, paw); this.updateBuddy(dt, meow, paw);
     // koty nie wchodzą w siebie
-    for (const k of this.list) { const d = k.dist(c.pos); if (d < 0.3 && d > 1e-3 && Math.abs(c.pos.y - k.pos.y) < 0.3) { k.pos.x += (k.pos.x - c.pos.x) / d * (0.3 - d); k.pos.z += (k.pos.z - c.pos.z) / d * (0.3 - d); } }
+    if (!this.clinch) for (const k of this.list) { const d = k.dist(c.pos); if (d < 0.3 && d > 1e-3 && Math.abs(c.pos.y - k.pos.y) < 0.3) { k.pos.x += (k.pos.x - c.pos.x) / d * (0.3 - d); k.pos.z += (k.pos.z - c.pos.z) / d * (0.3 - d); } }
+  }
+
+  /** Punkt dla jednej ze stron. Zwraca true, gdy to koniec pojedynku. */
+  point(who) {
+    const f = this.fight, r = this.rival; f[who]++;
+    if (f.him >= 3) { this.fight = null; r.state = 'flee'; r.t = 45; this.stats.wins++; this.api.say(r, 'Miauuu!', 1.5); this.api.toast('Smoluch zwiewa. To teraz twoje podwórko'); this.events.push({ type: 'win' }); return true; }
+    if (f.me >= 3) { this.fight = null; this.npcs.shove(r.pos, 6, 4.2); r.state = 'chase'; r.t = 2.2; this.stats.losses++; this.api.toast('Dostałeś lanie od Smolucha'); return true; }
+    return false;
+  }
+  away(k, from, v) { const ax = k.pos.x - from.x, az = k.pos.z - from.z, al = Math.hypot(ax, az) || 1; return [ax / al * v, az / al * v]; }
+
+  startClinch() {
+    const r = this.rival, c = this.cat;
+    this.clinch = { t: 0, m: 0.5, x: c.pos.x, z: c.pos.z, y: c.pos.y, a: Math.atan2(r.pos.z - c.pos.z, r.pos.x - c.pos.x), fur: 0 };
+    this.fight.clinched = true; c.startBusy('clinch', 6); this.api.say(r, 'MRRRAAAU!', 1.6); this.events.push({ type: 'yowl' });
+  }
+  updateClinch(dt) {
+    const k = this.clinch, r = this.rival, c = this.cat;
+    k.t += dt; k.a += 7.5 * dt; k.m -= 0.19 * dt; k.fur -= dt;
+    // kłębek: Rudy w środku, Smoluch owinięty wokół niego, oba koty się turlają i kopią tylnymi łapami
+    c.pos.set(k.x, k.y, k.z); c.vel.set(0, 0, 0); c.grounded = true; c.mode = 'ground'; c.yaw = k.a + Math.PI / 2; c.busyT = 2;
+    c.body.setNextKinematicTranslation({ x: k.x, y: k.y + 0.2, z: k.z });
+    r.pos.set(k.x + Math.cos(k.a) * 0.15, k.y, k.z + Math.sin(k.a) * 0.15); r.s.yaw = k.a - Math.PI / 2; r.s.speedH = 0; r.s.vel.set(0, 0, 0);
+    r.fx({ spin: 10, kick: true, puff: true });
+    if (k.fur <= 0) { k.fur = 0.2; this.events.push({ type: 'fur', pos: new THREE.Vector3(k.x, k.y + 0.15, k.z), color: Math.random() < 0.5 ? 0x2a2623 : 0xe07a2a }); }
+    if (k.m >= 1 || k.m <= 0 || k.t > 4.5) {
+      const won = k.m > 0.5; this.clinch = null; c.busyT = 0; r.pos.y = 0;
+      const [vx, vz] = this.away(r, c.pos, 2.6);
+      if (won) { this.stats.clinchWins = (this.stats.clinchWins || 0) + 1; this.events.push({ type: 'hit', pos: r.pos.clone() }); r.rig.flinch(1); r.hop(3.2, vx, vz); r.inv = 0.8; r.move = 'hop'; r.mt = 0.6; this.point('him'); }
+      else { this.events.push({ type: 'ouch' }); if (!this.point('me')) { this.npcs.shove(r.pos, 3.4, 2.8); r.move = 'orbit'; r.mt = 1.2; r.dir = 1; } }
+    }
   }
 
   updateRival(dt, paw) {
     const r = this.rival, c = this.cat, s = r.s, d = r.dist(c.pos); r.t -= dt;
+    r.bubbleY = 0.5; this.buddy.bubbleY = 0.5;
+    if (this.clinch) { this.threat = r; r.look = null; this.updateClinch(dt); return; }
     const inTerr = Math.hypot(c.pos.x - r.terr.x, c.pos.z - r.terr.z) < r.terrR + 1 && c.pos.y < 0.8;
     r.look = d < 6 ? this._t.set(c.pos.x, c.pos.y + 0.2, c.pos.z) : null;
-    r.rig.archT = r.state === 'warn' || r.state === 'fight'; r.bubbleY = 0.5; this.buddy.bubbleY = 0.5;
-    this.threat = (r.state === 'warn' || r.state === 'fight') && d < 3 ? r : null;
-    // moja łapa trafia rywala
+    const hostile = r.state === 'stare' || r.state === 'circle' || r.state === 'fight';
+    this.threat = hostile && d < 3.5 ? r : null;
+    const begin = () => { r.state = 'fight'; this.fight = this.fight || { me: 0, him: 0 }; r.move = 'close'; r.mt = 0; this.api.say(r, 'Mrrrauuu!', 1.4); this.events.push({ type: 'yowl' }); };
+    // moja łapa trafia rywala: odskakuje i się otrząsa
     r.inv = Math.max(0, (r.inv || 0) - dt);
-    if (paw && d < 0.7 && r.inv <= 0 && (r.state === 'fight' || r.state === 'warn') && Math.abs(angDiff(c.yaw, Math.atan2(r.pos.x - c.pos.x, r.pos.z - c.pos.z))) < 1.1) {
+    if (paw && d < 0.7 && r.inv <= 0 && hostile && !r.airT && Math.abs(angDiff(c.yaw, Math.atan2(r.pos.x - c.pos.x, r.pos.z - c.pos.z))) < 1.1) {
       if (!this.fight) this.fight = { me: 0, him: 0 };
-      this.fight.him++; r.state = 'fight'; r.stagger = 0.35; r.wind = 0; r.inv = 0.8; r.cool = 0.25; // po trafieniu odskakuje i zaraz oddaje this.events.push({ type: 'hit', pos: r.pos.clone() });
-      if (this.fight.him >= 3) { this.fight = null; r.state = 'flee'; r.t = 45; this.stats.wins++; this.api.say(r, 'Miauuu!', 1.5); this.api.toast('Smoluch zwiewa. To teraz twoje podwórko'); this.events.push({ type: 'win' }); }
+      r.state = 'fight'; r.inv = 0.8; r.rig.flinch(1); this.events.push({ type: 'hit', pos: r.pos.clone() });
+      const [vx, vz] = this.away(r, c.pos, 2.2); r.hop(2.4, vx, vz); r.move = 'hop'; r.mt = 0.55;
+      if (this.point('him')) return;
     }
-    // syk: przy ostrzeganiu rywal czasem odpuszcza, w walce na chwilę się waha
+    // syk: przy grożeniu rywal czasem odpuszcza, w walce na chwilę się waha
     if (this.hissNow && d < 3.5) {
-      if (r.state === 'warn') { if (Math.random() < 0.45) { r.state = 'backoff'; r.t = 10; this.api.say(r, '…', 1.2); this.api.toast('Smoluch spuścił z tonu'); this.stats.stared = (this.stats.stared || 0) + 1; } else r.t = 0; }
-      else if (r.state === 'fight') { r.cool = Math.max(r.cool, 0.9); r.wind = 0; }
+      if (r.state === 'stare' || r.state === 'circle') { if (Math.random() < 0.45) { r.state = 'backoff'; r.t = 10; this.api.say(r, '…', 1.2); this.api.toast('Smoluch spuścił z tonu'); this.stats.stared = (this.stats.stared || 0) + 1; } else begin(); }
+      else if (r.state === 'fight' && (r.move === 'close' || r.move === 'orbit')) { r.move = 'orbit'; r.mt = 1.1; r.dir = r.dir || 1; }
     }
     switch (r.state) {
-      case 'backoff': { const ax = r.pos.x - c.pos.x, az = r.pos.z - c.pos.z, al = Math.hypot(ax, az) || 1; if (d < 4) r.goto(this._t.set(r.pos.x + ax / al * 2, 0, r.pos.z + az / al * 2), dt, 1.6, 0.2); else r.halt(dt); if (r.t <= 0) { r.state = 'roam'; r.t = 0; } break; }
+      case 'backoff': { r.fx({ lash: true }); const [vx, vz] = this.away(r, c.pos, 2); if (d < 4) r.goto(this._t.set(r.pos.x + vx, 0, r.pos.z + vz), dt, 1.6, 0.2); else r.halt(dt); if (r.t <= 0) { r.state = 'roam'; r.t = 0; } break; }
       case 'roam':
+        r.fx();
         if (r.t <= 0) { const a = rnd(0, 6.28), q = rnd(0.5, r.terrR - 0.8); r.dest.set(r.terr.x + Math.cos(a) * q, 0, r.terr.z + Math.sin(a) * q); r.t = rnd(9, 22); }
         r.goto(r.dest, dt, 1.1, 0.25);
-        if (inTerr && d < 5) { r.state = 'warn'; r.t = 2.6; this.api.say(r, 'Fffff!', 1.6); this.events.push({ type: 'hiss' }); }
+        if (inTerr && d < 5) { r.state = 'stare'; r.t = 1.5; this.api.say(r, 'Fffff!', 1.6); this.events.push({ type: 'hiss' }); }
         break;
-      case 'warn':
-        r.halt(dt); r.face(c.pos, dt);
+      case 'stare': // sztywno, na wprost, wbity wzrok, ogon bije na boki
+        r.fx({ puff: true, lash: true }); r.halt(dt); r.face(c.pos, dt);
         if (!inTerr || d > 6.5) { r.state = 'roam'; r.t = 2; }
-        else if (r.t <= 0 || d < 1.2) { r.state = 'fight'; this.fight = this.fight || { me: 0, him: 0 }; r.wind = 0; r.cool = 0.6; this.api.say(r, 'Mrrrauuu!', 1.4); this.events.push({ type: 'yowl' }); }
+        else if (d < 0.95) begin();
+        else if (r.t <= 0) { r.state = 'circle'; r.t = rnd(3.2, 4.4); r.dir = Math.random() < 0.5 ? 1 : -1; r.yowlT = 0.2; }
+        break;
+      case 'circle': // bokiem, koci grzbiet, nastroszony: obchodzi intruza i zawodzi coraz głośniej
+        r.fx({ puff: true, lash: true, arch: true });
+        if (d > 1.7) r.goto(c.pos, dt, 1.3, 1.4); else r.orbit(c.pos, 1.35, r.dir, 0.9, dt);
+        r.yowlT -= dt; if (r.yowlT <= 0) { r.yowlT = 1.7; this.api.say(r, r.t > 2 ? 'Mrrrrr…' : 'Mrrrrauuuu…', 1.4); this.events.push({ type: 'growl', k: r.t > 2 ? 0 : 1 }); }
+        if (!inTerr || d > 6.5) { r.state = 'roam'; r.t = 2; }
+        else if (r.t <= 0 || d < 0.95) begin();
         break;
       case 'fight': {
-        if (r.stagger > 0) { r.stagger -= dt; r.goto(this._t.set(r.pos.x - Math.sin(s.yaw), 0, r.pos.z - Math.cos(s.yaw)), dt, 0, 9); r.pos.x -= Math.sin(s.yaw) * 1.6 * dt; r.pos.z -= Math.cos(s.yaw) * 1.6 * dt; break; }
-        if (d > 0.6) r.goto(c.pos, dt, 3.2, 0.55); else { r.halt(dt); r.face(c.pos, dt, 12); }
-        r.cool -= dt;
-        if (r.wind > 0) { // zamach: widać uniesioną łapę, jest chwila na odskok
-          r.wind -= dt;
-          if (r.wind <= 0) {
-            r.swat(); r.cool = rnd(0.7, 1.2);
-            if (d < 0.75 && Math.abs(c.pos.y - r.pos.y) < 0.35 && !c.busy) {
-              this.fight.me++; this.events.push({ type: 'ouch' });
-              if (this.fight.me >= 3) { this.fight = null; this.npcs.shove(r.pos, 6, 4.2); r.state = 'win'; r.t = 6; this.stats.losses++; this.api.toast('Dostałeś lanie od Smolucha'); }
-              else this.npcs.shove(r.pos, 2.6, 2.2);
-            }
+        r.fx({ puff: true, lash: true, box: r.move === 'box', arch: r.move === 'orbit' });
+        r.mt -= dt;
+        const strike = () => { // cios dochodzi, jeśli Rudy nie odskoczył
+          r.swat();
+          if (d < 0.78 && Math.abs(c.pos.y - r.pos.y) < 0.35 && !c.busy) { this.events.push({ type: 'ouch' }); if (this.point('me')) return true; this.npcs.shove(r.pos, 2.6, 2.2); }
+          return false;
+        };
+        if (r.move === 'close') {
+          if (d > 0.62) r.goto(c.pos, dt, 3.4, 0.55);
+          else {
+            r.halt(dt);
+            if (this.fight.me + this.fight.him >= 2 && !this.fight.clinched && c.grounded && !c.busy && c.pos.y < 0.3 && Math.random() < 0.7) { this.startClinch(); break; }
+            if (Math.random() < 0.4) { r.move = 'box'; r.mt = 1.25; r.n = 2; } else { r.move = 'swat'; r.mt = 0.38; }
           }
-        } else if (r.cool <= 0 && d < 0.85) r.wind = 0.38;
-        if (d > 8 || (!inTerr && d > 4)) { r.state = 'roam'; r.t = 1; this.fight = null; this.api.toast('Smoluch odpuścił'); }
+        } else if (r.move === 'swat') { // zamach: widać uniesioną łapę, jest chwila na odskok
+          r.halt(dt); r.face(c.pos, dt, 12);
+          if (r.mt <= 0) { if (strike()) break; r.move = 'hop'; r.mt = 0.5; const [vx, vz] = this.away(r, c.pos, 2.2); r.hop(2.2, vx, vz); }
+        } else if (r.move === 'box') { // staje na tylnych łapach i wali dwa razy
+          r.halt(dt); r.face(c.pos, dt, 12);
+          if ((r.n === 2 && r.mt <= 0.7) || (r.n === 1 && r.mt <= 0.3)) { r.n--; if (strike()) break; }
+          if (r.mt <= 0) { r.move = 'hop'; r.mt = 0.5; const [vx, vz] = this.away(r, c.pos, 2.2); r.hop(2.2, vx, vz); }
+        } else if (r.move === 'hop') {
+          if (!r.airT) { r.halt(dt); r.face(c.pos, dt, 12); if (r.mt <= 0) { r.move = 'orbit'; r.mt = rnd(0.7, 1.5); r.dir = Math.random() < 0.5 ? 1 : -1; } }
+        } else { // orbit: krąży bokiem i szuka okazji
+          if (d > 1.6) r.goto(c.pos, dt, 2.2, 1.3); else r.orbit(c.pos, 1.2, r.dir, 1.5, dt);
+          if (r.mt <= 0) r.move = 'close';
+        }
+        if (this.fight && r.state === 'fight' && (d > 8 || (!inTerr && d > 4))) { r.state = 'roam'; r.t = 1; this.fight = null; this.api.toast('Smoluch odpuścił'); }
         break;
       }
-      case 'flee': {
-        const ax = r.pos.x - c.pos.x, az = r.pos.z - c.pos.z, al = Math.hypot(ax, az) || 1;
-        if (d < 9) r.goto(this._t.set(THREE.MathUtils.clamp(r.pos.x + ax / al * 4, -28, 28), 0, THREE.MathUtils.clamp(r.pos.z + az / al * 4, -28, 28)), dt, 6.2, 0.3); else r.halt(dt);
+      case 'flee': { // przegrany: ucieka, a potem trzyma się z daleka, skulony, uszy płasko
+        const [vx, vz] = this.away(r, c.pos, 4);
+        if (d < 9) { r.fx({ cower: d > 5 }); r.goto(this._t.set(THREE.MathUtils.clamp(r.pos.x + vx, -28, 28), 0, THREE.MathUtils.clamp(r.pos.z + vz, -28, 28)), dt, d < 5 ? 6.2 : 2.2, 0.3); }
+        else { r.fx({ cower: d < 13 }); r.halt(dt); r.face(c.pos, dt, 4); }
         if (r.t <= 0) { r.state = 'roam'; r.t = 0; }
         break;
       }
-      case 'win': r.halt(dt); if (r.t <= 0) { r.state = 'roam'; r.t = 0; } break;
+      case 'chase': // zwycięzca przegania przegranego
+        r.fx({ puff: true }); if (d > 1.1) r.goto(c.pos, dt, 5.2, 1); else r.halt(dt);
+        if (r.t <= 0 || !inTerr) { r.state = 'win'; r.t = 5; }
+        break;
+      case 'win': r.fx({ tailUp: true }); r.halt(dt); if (r.t <= 0) { r.state = 'roam'; r.t = 0; } break;
     }
   }
 
-  updateBuddy(dt, meow) {
+  updateBuddy(dt, meow, paw) {
     const b = this.buddy, c = this.cat, d = b.dist(c.pos); b.t -= dt;
     b.look = d < 5 ? this._t.set(c.pos.x, c.pos.y + 0.2, c.pos.z) : null;
-    if (this.hissNow && d < 3 && (b.state === 'greet' || b.state === 'follow')) { b.state = 'rest'; b.t = 20; b.greeted = false; this.api.say(b, 'Miau?', 1.4); }
+    const busy = !!this.fight || !!this.clinch;
+    if (this.hissNow && d < 3 && b.state !== 'roam' && b.state !== 'rest') { b.state = 'rest'; b.t = 20; b.greeted = false; this.api.say(b, 'Miau?', 1.4); }
+    // pacnięcie: leżąca na grzbiecie kopie łapami, inaczej bierze to za zaczepkę do gonitwy
+    if (paw && d < 0.6 && !b.airT && Math.abs(angDiff(c.yaw, Math.atan2(b.pos.x - c.pos.x, b.pos.z - c.pos.z))) < 1.1) {
+      if (b.state === 'roll') { b.kick = 0.9; this.events.push({ type: 'play' }); }
+      else if (b.state === 'follow' || b.state === 'wait' || b.state === 'bunt' || b.state === 'bow') { const [vx, vz] = this.away(b, c.pos, 1.6); b.hop(2.4, vx, vz); b.state = 'bow'; b.t = 0.7; this.events.push({ type: 'play' }); }
+    }
     switch (b.state) {
       case 'roam':
+        b.fx();
         if (b.dist(b.home) > 0.4) b.goto(b.home, dt, 1.2, 0.3); else b.halt(dt);
         if ((d < 3 && c.speedH < 3 && c.pos.y < 0.5) || (meow && d < 9)) { b.state = 'greet'; b.t = 8; }
         break;
-      case 'greet':
-        if (d > 0.42) b.goto(c.pos, dt, 2.4, 0.38); else { b.halt(dt); b.face(c.pos, dt); if (!b.greeted) { b.greeted = true; this.stats.greets++; this.api.say(b, 'Mrrau', 1.6); this.events.push({ type: 'purr' }); b.state = 'follow'; b.t = 16; } }
-        if (b.t <= 0) { b.state = 'roam'; b.greeted = false; }
+      case 'greet': // idzie z ogonem do góry
+        b.fx({ tailUp: true });
+        if (d > 0.42) b.goto(c.pos, dt, 2.4, 0.38); else { b.halt(dt); b.state = 'bunt'; b.t = 2.4; this.stats.greets++; this.api.say(b, 'Mrrau', 1.6); this.events.push({ type: 'purr' }); }
+        if (b.t <= 0) b.state = 'roam';
+        break;
+      case 'bunt': // ociera się łbem
+        b.fx({ bunt: true, tailUp: true }); if (d > 0.5) b.goto(c.pos, dt, 1.2, 0.4); else { b.halt(dt); b.face(c.pos, dt, 6); }
+        if (b.t <= 0) { b.state = 'follow'; b.t = 40; b.playT = rnd(3, 5); }
         break;
       case 'follow':
-        if (d > 1.3) b.goto(c.pos, dt, Math.min(5.5, 1.5 + d), 1.1); else b.halt(dt);
-        if (b.t <= 0 || d > 16 || this.fight) { b.state = 'rest'; b.t = 25; b.greeted = false; }
+        b.fx({ tailUp: d < 3 });
+        if (d > 1.3) b.goto(c.pos, dt, Math.min(5.5, 1.5 + d), 1.1); else { b.halt(dt); b.face(c.pos, dt, 5); }
+        b.playT -= dt;
+        if (b.playT <= 0 && d < 2.2 && c.speedH < 2.5 && !busy && c.pos.y < 0.4) {
+          if (c.speedH < 0.05 && Math.random() < 0.5) { b.state = 'roll'; b.t = 5.5; b.kick = 0; this.api.say(b, 'Mrrr', 1.4); }
+          else { b.state = 'bow'; b.t = 0.9; }
+        }
+        if (b.t <= 0 || d > 16 || busy) { b.state = 'rest'; b.t = 25; }
+        break;
+      case 'bow': // przód nisko, zad w górze, ogon lata: zaproszenie do zabawy
+        b.fx({ bow: true, tailUp: true, lash: true }); if (!b.airT) { b.halt(dt); b.face(c.pos, dt, 10); }
+        if (b.t <= 0 && !b.airT) {
+          let dir = Math.atan2(b.pos.x - c.pos.x, b.pos.z - c.pos.z); for (const o of [0, 0.9, -0.9, 1.8, -1.8, 3.1]) if (b.clear(dir + o, 3.6)) { dir += o; break; }
+          b.dest.set(THREE.MathUtils.clamp(b.pos.x + Math.sin(dir) * 3.5, -27, 27), 0, THREE.MathUtils.clamp(b.pos.z + Math.cos(dir) * 3.5, -27, 27));
+          b.state = 'dart'; b.t = 1.6; this.api.say(b, 'Miau!', 1.2); if (!this.toldPlay) { this.toldPlay = true; this.api.toast('Łatka chce się ganiać. Dogoń ją'); }
+        }
+        break;
+      case 'dart':
+        b.fx({ tailUp: true }); if (b.goto(b.dest, dt, 5.6, 0.3) < 0.4 || b.t <= 0) { b.state = 'wait'; b.t = 4.5; }
+        break;
+      case 'wait': // czeka przyczajona, aż ją dogonisz
+        b.fx({ bow: Math.sin(b.t * 5) > 0.2, lash: true }); b.halt(dt); b.face(c.pos, dt, 8);
+        if (d < 1.0 && !busy) { this.stats.plays = (this.stats.plays || 0) + 1; this.events.push({ type: 'play' }); b.hop(2.8); b.state = 'follow'; b.t = 40; b.playT = rnd(1.5, 3); }
+        else if (b.t <= 0) { b.state = 'follow'; b.t = 30; b.playT = rnd(6, 10); }
+        break;
+      case 'roll': // wywala się na grzbiet
+        b.kick = Math.max(0, (b.kick || 0) - dt); b.fx({ roll: true, kick: b.kick > 0 }); b.halt(dt);
+        if (b.t <= 0 || d > 3 || busy) { b.state = 'follow'; b.t = 30; b.playT = rnd(5, 9); }
         break;
       case 'rest':
+        b.fx();
         if (b.dist(b.home) > 0.4) b.goto(b.home, dt, 1.4, 0.3); else b.halt(dt);
         if (b.t <= 0) b.state = 'roam';
         break;

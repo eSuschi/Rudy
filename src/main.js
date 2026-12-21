@@ -279,7 +279,8 @@ async function start(saved = {}) {
       }
       stat.dist += cat.speedH * SIM_DT; stat.time += SIM_DT;
       if (s.pressed.has('interact')) { if (!worldInteract()) hunt.interact(); }
-      if (s.pressed.has('paw') && hunt.struggle) hunt.slam();
+      if (s.pressed.has('paw') && cats.clinch) cats.mash();
+      else if (s.pressed.has('paw') && hunt.struggle) hunt.slam();
       else if (s.pressed.has('paw') && cat.mode !== 'charge' && !cat.busy) {
         if (hunt.carrying) hunt.toss();
         const t = focus.locked;
@@ -322,6 +323,7 @@ async function start(saved = {}) {
     rig.pinning = !!(hunt.held && (hunt.held.state === 'pinned' || hunt.held.state === 'eating')); rig.noRest = !!hunt.held || !!npcs.threat || !!cats.threat;
     const thr = cats.threat || npcs.threat;
     rig.petted = !!npcs.petting;
+    rig.puffT = !!thr && !cat.busy || !!cats.clinch; rig.lashT = !!cats.threat || !!cats.fight; rig.spinT = cats.clinch ? 10 : 0; rig.kickT = !!cats.clinch;
     rig.archT = !!thr && cat.speedH < 2.2 && !cat.busy; if (thr && playing && !cat.busy) look = lookAt.set(thr.pos.x, thr === cats.threat ? 0.22 : 0.45, thr.pos.z);
     if (cat.busy && hunt.held) look = null;
     rig.update(dt, cat, rpos, ryaw, look, world);
@@ -344,7 +346,7 @@ async function start(saved = {}) {
       else if (ev.type === 'climb') { needs.add('fun', 0.04); sound.blip(420, 0.06, 'triangle', 0.07, 1.4); }
       else if (ev.type === 'busyEnd' && ev.done && ev.what === 'drink') { needs.add('hunger', 0.08); ui.toast('Napił się'); }
       else if (ev.type === 'paw' && ev.hits > 0) { needs.add('fun', 0.03); flags.knocks += ev.hits; }
-      else if (ev.type === 'shoved') sound.hiss();
+      else if (ev.type === 'shoved') { sound.hiss(); rig.flinch(1); }
       else if (ev.type === 'hiss') { sound.hiss(); ui.say(0.8, 'Ffff!'); }
     }
     cat.events.length = 0;
@@ -376,7 +378,11 @@ async function start(saved = {}) {
       if (ev.type === 'hiss') sound.hiss();
       else if (ev.type === 'yowl') sound.meow(1.4, 0.62);
       else if (ev.type === 'hit') { sound.paw(); prey.puff(ev.pos, 0x2a2623, 5); needs.add('fun', 0.06); }
-      else if (ev.type === 'ouch') { sound.hiss(); }
+      else if (ev.type === 'ouch') { sound.hiss(); rig.flinch(1); prey.puff(cat.pos, 0xe07a2a, 5); }
+      else if (ev.type === 'growl') sound.meow(1.1 + 0.5 * ev.k, 0.5 + 0.14 * ev.k);
+      else if (ev.type === 'fur') { prey.puff(ev.pos, ev.color, 4); if (Math.random() < 0.4) sound.hiss(); }
+      else if (ev.type === 'mash') sound.paw();
+      else if (ev.type === 'play') { sound.blip(880, 0.08, 'sine', 0.08, 1.4); needs.add('fun', 0.12); }
       else if (ev.type === 'win') { sound.caught(); needs.add('fun', 0.4); }
       else if (ev.type === 'purr') sound.purr();
     }

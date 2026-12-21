@@ -232,6 +232,13 @@ Zasada: po etapie 4 mały kawałek świata ma być w pełni grywalny i zabawny, 
   - Pani Basia ma rytm: co 70–110 s przechodzi między podwórkiem a domkiem (przez drzwi). W domku siada na brzegu łóżka; kot może wskoczyć na kolana (E / zielony przycisk), leży i mruczy do zeskoku, energia rośnie. Przez ścianę nie reaguje.
   - Kocia lista: 19 psot i wyczynów, zaliczenie daje zabawę i komunikat; tytuły: Kociak, Łobuz (4), Postrach podwórka (8), Król dachów (13), Legenda osiedla (18). Lista i tytuł w karcie kota, zapisywane.
 
+- 2026-12-21 (wersja 0.10, walki i animacje):
+  - Źródła o zachowaniu (ASPCA, Cornell, Edinburgh vet, Chewy/Zoetis): przed walką koty stoją sztywno i wbijają wzrok; grożący kot ustawia się bokiem, koci grzbiet, sierść nastroszona, uszy płasko, ogon bije na boki; odgłosy: syk, warczenie, zawodzenie; w zwarciu zapasy i kopanie tylnymi łapami.
+  - Smoluch: stare (sztywno, na wprost) → circle (bokiem, nastroszony, obchodzi i zawodzi) → fight z ruchami: close, swat (zamach 0,38 s), box (staje na tylnych, dwa ciosy), hop (odskok), orbit. Kotłowanina raz na pojedynek, gdy suma punktów >= 2: oba koty turlają się w kłębku, gracz klepie Łapą (pasek, +0,085 za klepnięcie, −0,19/s), wygrany bierze punkt. Przegrany Smoluch ucieka i potem trzyma się skulony z daleka; gdy wygra, przegania Rudego.
+  - Łatka: ogon do góry przy powitaniu, ocieranie łbem, ukłon do zabawy → ucieczka → czeka aż ją dogonisz (gonitwa), wywala się na grzbiet i kopie łapami po pacnięciu.
+  - Nowe pozy w CatRig (cele ustawia sterowanie): puff, lash, cower, tailUp, bunt, box, bow, roll/spin/kick, flinch(). Bezczynność: ziewanie, losowy zestaw mycia + drapanie za uchem, po drzemce przeciąganie (przód, potem tył) i tarzanie na grzbiecie, potem znów bochenek i sen.
+  - Zasoby: na GitHubie są biblioteki IK (three-ik, ossos z prototypem czworonoga) i threejs-procedural-animals; darmowego kota CC0 z bogatym zestawem animacji nie znalazłem (OpenGameArt ma tylko prosty chód, reszta płatna). Zostajemy przy animacji proceduralnej; do sprawdzenia ponownie w etapie grafiki.
+
 ### Kolejka prac (realizowana po kolei)
 1. (zrobione w 0.7) Inne koty.
 2. (zrobione w 0.7) Kot do końca.

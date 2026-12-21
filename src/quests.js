@@ -1,5 +1,5 @@
 // Kocia lista: psoty i wyczyny do odhaczenia. Nic nie trzeba, wszystko można.
-export const RANKS = [[0, 'Kociak'], [4, 'Łobuz'], [8, 'Postrach podwórka'], [13, 'Król dachów'], [18, 'Legenda osiedla']];
+export const RANKS = [[0, 'Kociak'], [4, 'Łobuz'], [8, 'Postrach podwórka'], [14, 'Król dachów'], [20, 'Legenda osiedla']];
 export function makeQuests(g) {
   // g: { prey, hunt, npcs, cats, cat, flags, scratches() }
   return [
@@ -15,6 +15,8 @@ export function makeQuests(g) {
     ['nose', 'Pacnij Burka w nos', () => g.npcs.stats.dogSlaps >= 1],
     ['hiss', 'Przesycz Burka', () => (g.npcs.stats.hissWins || 0) >= 1],
     ['rival', 'Pokonaj Smolucha', () => g.cats.stats.wins >= 1],
+    ['clinch', 'Wygraj kotłowaninę', () => (g.cats.stats.clinchWins || 0) >= 1],
+    ['tag', 'Pogoń się z Łatką 3 razy', () => (g.cats.stats.plays || 0) >= 3],
     ['pet', 'Daj się pogłaskać 3 razy', () => g.npcs.stats.pets >= 3],
     ['bowl', 'Zjedz z miski', () => g.npcs.stats.fed >= 1],
     ['door', 'Wymiaucz otwarcie drzwi i wejdź do domku', () => g.flags.door],
