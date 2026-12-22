@@ -267,6 +267,14 @@ Zasada: po etapie 4 mały kawałek świata ma być w pełni grywalny i zabawny, 
   - Odstęp w walce 0,85 m (wcześniej 0,62 i koty wchodziły w siebie). Terytorium Smolucha przeniesione w otwarty róg (-20,-17): przy koszach kamera wchodziła w kosze i nic nie było widać.
   - Symulacje (scenariusz v14): klepanie łapą bez myślenia przegrywa, gracz z unikami wygrywa w 11–15 s tracąc ok. 2 siły, bierny przegrywa w 17 s. Dwa pierwsze pojedynki są łagodniejsze (zbicie 55%, wolniejsza riposta).
 
+- 2026-12-22 (wersja 0.15, przegląd jakości tego, co jest):
+  - Nowy test na ślepo (tools/scenariusze/fuzz.mjs): losowe sterowanie, teleporty w 16 miejsc mapy, wymuszane wizyty hycla i pojedynki; co klatkę sprawdza: brak NaN, kot nie pod ziemią / poza mapą / za wysoko, żaden stan „zajęty" nie wisi ponad 14 s, NPC i przedmioty mają poprawne pozycje, przechodnie nie stoją w miejscu. 6 przebiegów po 14 000 klatek (ok. 23 min gry): zero naruszeń.
+  - Test telefonu (tel.mjs, 844x390): znalezione i poprawione: pasek pojedynku nachodził na samouczek (samouczek chowa się w pojedynku i przy hyclu), długie komunikaty wchodziły pod przyciski dotykowe (zawijanie, węższe, komunikat u góry), karta kota nie miała widocznego zamknięcia bez przewijania (przyklejony nagłówek z przyciskiem ✕). Zapis → przeładowanie → Kontynuuj przywraca pozycję, liczniki i wyczyny.
+  - Postacie dalej niż 75–85 m od kota nie są rysowane ani animowane (koty, ludzie, pies).
+  - Samouczek: poprawiony opis miejsca Smolucha i zasad pojedynku. Stary scenariusz v03 dostosowany do nowego planu bezczynności.
+  - Przejrzane na klatkach: chwyt i zabicie zdobyczy, niesienie, jedzenie, mycie, sen, głaskanie, drapanie, wspinaczka. Bez błędów logicznych; siad i tylne łapy wyglądają topornie, to zostaje do etapu modeli.
+  - Zasada pracy: każda runda zaczyna się od fuzz + pełnego zestawu scenariuszy; poprawki tego, co jest, idą przed nowościami.
+
 ### Kolejka prac (realizowana po kolei)
 1. (zrobione w 0.7) Inne koty.
 2. (zrobione w 0.7) Kot do końca.

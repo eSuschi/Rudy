@@ -194,7 +194,7 @@ async function start(saved = {}) {
     { pc: `Pani Basia przy domku kocha koty. Podejdź powoli albo zamiaucz (${K('F')}). Pogłaszcze i nasypie do miski.`, tc: 'Pani Basia przy domku kocha koty. Podejdź powoli albo użyj <b>Miau</b>. Pogłaszcze i nasypie do miski.', done: () => npcs.stats.pets >= 1 },
     { pc: 'Pan Zenek pilnuje kiełbasy na stoliku. Burek śpi przy budzie: stań do niego przodem i pacnij go w nos.', tc: 'Pan Zenek pilnuje kiełbasy na stoliku. Burek śpi przy budzie: stań do niego przodem i pacnij go w nos.', done: () => npcs.stats.shooed + npcs.stats.bitten + npcs.stats.dogSlaps + npcs.stats.stolen >= 1 },
     { pc: `Przytrzymaj ${K('F')}, żeby syknąć. Syk odstrasza: psa, obce koty, natrętów.`, tc: 'Przytrzymaj <b>Głos</b>, żeby syknąć. Syk odstrasza: psa, obce koty, natrętów.', done: () => (cat.stats.hisses || 0) >= 1 },
-    { pc: `Przy śmietnikach rządzi czarny Smoluch. Wejdź na jego teren i wygraj pojedynek: pacaj ${K('lewym przyciskiem')}, odskakuj, gdy unosi łapę.`, tc: 'Przy śmietnikach rządzi czarny Smoluch. Wejdź na jego teren i wygraj pojedynek: <b>Łapa</b>, a gdy unosi łapę, odskocz.', done: () => cats.stats.wins + cats.stats.losses >= 1 },
+    { pc: `W głębi podwórka po lewej (patrząc od startu) rządzi czarny Smoluch. Wejdź na jego teren. Bij (${K('lewy przycisk')}), gdy sam podnosi łapę, a gdy bije, rób unik (${K('Spacja')}) i oddawaj.`, tc: 'W głębi podwórka po lewej (patrząc od startu) rządzi czarny Smoluch. Wejdź na jego teren. Bij (<b>Łapa</b>), gdy sam podnosi łapę, a gdy bije, rób unik (<b>Skok</b>) i oddawaj.', done: () => cats.stats.wins + cats.stats.losses >= 1 || (tipDone += 1 / 60) > 40 },
     { pc: `Stań przodem do pnia drzewa i naciśnij ${K('E')}: kot podrapie pazurami. Po płocie da się chodzić.`, tc: 'Stań przodem do pnia drzewa i naciśnij <b>Drap</b>. Po płocie da się chodzić.', done: () => scratches >= 1 },
     { pc: `Zamiaucz pod drzwiami domku (${K('F')}). Pani Basia otworzy. W środku siada na krześle: wskocz jej na kolana.`, tc: 'Zamiaucz pod drzwiami domku (<b>Głos</b>). Pani Basia otworzy. W środku siada na krześle: wskocz jej na kolana.', done: () => flags.door || (npcs.stats.laps || 0) >= 1 },
     { pc: 'We wschodnim żywopłocie jest furtka. Za nią zaczyna się miasto: sklep rybny, bloki, park ze stawem.', tc: 'We wschodnim żywopłocie jest furtka. Za nią zaczyna się miasto: sklep rybny, bloki, park ze stawem.', done: () => flags.city },
@@ -202,7 +202,7 @@ async function start(saved = {}) {
     { pc: 'To wszystko. Zostaw kota w spokoju, a sam się umyje i położy. Plac jest twój.', tc: 'To wszystko. Zostaw kota w spokoju, a sam się umyje i położy. Plac jest twój.', done: () => (tipDone += 1 / 60) > 8 },
   ];
   function updateTips() {
-    if (!settings.get('hints') || state !== 'playing' || tipI >= tips.length) { ui.tip('', ''); return; }
+    if (!settings.get('hints') || state !== 'playing' || tipI >= tips.length || cats.fight || ruckus.net || ruckus.active) { ui.tip('', ''); return; } // w pojedynku i przy hyclu samouczek nie zasłania ekranu
     const t = tips[tipI];
     ui.tip(tipI < tips.length - 1 ? `Krok ${tipI + 1} z ${tips.length - 1}` : 'Gotowe', wantTouch() ? t.tc : t.pc);
     if (t.done()) { tipI++; if (tipI < tips.length) sound.blip(880, 0.08, 'triangle', 0.06, 1.3); }

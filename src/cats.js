@@ -65,7 +65,7 @@ export class Cats {
   status() {
     const f = this.fight; if (!f) return '';
     if (this.clinch) return `Kotłowanina! Klep łapą!  ${'■'.repeat(Math.round(Math.max(0, this.clinch.m) * 8)).padEnd(8, '□')}`;
-    return this.fights < 3 ? 'Bij, gdy podnosi łapę albo po swoim uniku (Skok). Inaczej zbije cios' : '';
+    return this.fights < 3 ? 'Bij, gdy podnosi łapę albo po uniku (Skok)' : '';
   }
   /** Gracz klepie łapą w kotłowaninie. */
   /** Siły do paska pojedynku: [Rudy, Smoluch] albo null. */
@@ -298,5 +298,5 @@ export class Cats {
     }
   }
 
-  render(dt) { for (const k of this.list) k.render(dt); }
+  render(dt) { for (const k of this.list) { const near = k.dist(this.cat.pos) < 75; k.rig.group.visible = near; if (near) k.render(dt); else k.s.events.length = 0; } } // daleko: nie rysuj i nie animuj
 }

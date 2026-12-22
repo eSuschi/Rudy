@@ -5,7 +5,7 @@ export class UI {
   constructor(settings, on) {
     this.settings = settings; this.on = on;
     this.screens = { menu: $('menu'), pause: $('pause'), settings: $('settings'), help: $('help'), stats: $('stats') };
-    $('st-back').onclick = () => this.closeSub();
+    $('st-back').onclick = () => this.closeSub(); $('st-x').onclick = () => this.closeSub();
     this.current = null; this.back = null;
     this.hud = $('hud'); this.caughtEl = $('caught'); this.toastEl = $('toast'); this.tipEl = $('tip');
     this.tipStep = $('tip-step'); this.tipText = $('tip-text'); this.fpsEl = $('fps'); this.bubble = $('bubble');

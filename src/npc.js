@@ -414,5 +414,9 @@ export class Npcs {
     if (pd > g.radius) { g.pos.x = g.post.x + px / pd * g.radius; g.pos.z = g.post.z + pz / pd * g.radius; }
   }
 
-  render(dt, time) { for (const h of this.humans) h.render(dt); this.dog.render(dt, time); }
+  render(dt, time) {
+    const c = this.cat.pos;
+    for (const h of this.humans) { const near = h.dist(c) < 85 && h.mesh.visible !== false || h.dist(c) < 85; if (h.lodOff !== !near) { h.lodOff = !near; h.mesh.visible = near; } if (near) h.render(dt); }
+    const dn = this.dog.dist(c) < 85; this.dog.mesh.visible = dn; if (dn) this.dog.render(dt, time);
+  }
 }

@@ -46,7 +46,7 @@ export default async ({ ev, shot }) => {
   console.log('eat', JSON.stringify(await ev(() => { const r = __rudy; const b = r.cat.busy; r.advance(260, false); return { during: b, eaten: r.hunt.eaten, items: r.hunt.items.length }; })));
   // bezruch: mycie, bochenek, sen
   const idle = async (sec, name) => { await ev((s) => { const r = __rudy; r.rig.idlePlan && 0; r.advance(Math.round(s * 60), false); r.advance(1); return 0; }, sec); await shot(name, clip); };
-  await ev(() => { const r = __rudy, c = r.cat, V = r.THREE.Vector3; c.teleport(new V(0, 0, 6), Math.PI); r.focus.locked = null; r.camRig.yaw = Math.PI / 2 + 0.5; r.camRig.pitch = 0.18; r.camRig.dist = 1.25; r.advance(30, false); r.rig.idlePlan = { g: 5, lie: 22, sleep: 30 }; r.rig.idleT = 0.01; });
+  await ev(() => { const r = __rudy, c = r.cat, V = r.THREE.Vector3; c.teleport(new V(0, 0, 6), Math.PI); r.focus.locked = null; r.camRig.yaw = Math.PI / 2 + 0.5; r.camRig.pitch = 0.18; r.camRig.dist = 1.25; r.advance(30, false); r.rig.idlePlan = { acts: [{ a: 'pawL', s: 5, d: 4.4 }, { a: 'flank', s: 10, d: 4.6 }], lie: 22, sleep: 30, wake: 70 }; r.rig.idleT = 0.01; });
   await idle(6.0, 'i_lick'); await idle(2.6, 'i_wipe'); await idle(6.5, 'i_flank'); await idle(10, 'i_loaf'); await idle(12, 'i_sleep');
   console.log('idle', JSON.stringify(await ev(() => ({ t: +__rudy.rig.idleT.toFixed(1), lie: +__rudy.rig.lie.toFixed(2), sleep: +__rudy.rig.sleep.toFixed(2) }))));
   // wstaje od razu po ruchu

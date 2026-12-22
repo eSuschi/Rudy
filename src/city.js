@@ -222,7 +222,6 @@ export class City {
     const b = this.bowl; b.cd -= dt;
     if (b.it && !hunt.items.includes(b.it)) { b.it = null; b.cd = 90; this.stats.bowls++; this.api.toast('Ktoś wystawia tu miskę dla kotów. Dobrzy ludzie'); }
     if (!b.it && b.cd <= 0 && c.pos.distanceTo(this.data.bowl) > 10) b.it = hunt.addFood(this.data.bowl, { name: 'Karma', color: 0x8a5a3a });
-    for (const a of this.people) a.mesh.visible = a.dist(c.pos) < 85;
   }
 
   updateShop(dt, far) {

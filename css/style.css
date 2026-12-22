@@ -192,3 +192,11 @@ ul.ql li.ok { color: #3f7a34; font-weight: 700; } ul.ql li.ok::before { content:
 #duel { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); display: none; align-items: center; gap: 10px; background: rgba(43,26,15,.78); color: var(--cream); padding: 5px 16px; border-radius: 999px; font-size: 15px; white-space: nowrap; }
 #duel.on { display: flex; } #duel em { opacity: .6; font-style: normal; font-size: 12px; } #duel span { display: flex; gap: 4px; } #duel span.r { flex-direction: row-reverse; }
 #duel i { width: 13px; height: 13px; border-radius: 50%; background: rgba(255,255,255,.22); display: block; } #duel i.on { background: var(--orange); } #duel span.r i.on { background: #cfc8c0; }
+
+.cardhead { position: sticky; top: -22px; z-index: 2; background: var(--cream); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0 6px; margin: -8px 0 6px; }
+.cardhead h2 { margin: 0; } #st-x { width: 40px; height: 40px; flex: none; border-radius: 50%; border: 0; background: var(--orange); color: #fff; font-size: 20px; font-weight: 800; cursor: pointer; box-shadow: 0 3px 0 rgba(0,0,0,.2); }
+@media (max-height: 520px) {
+  .cardhead { top: -14px; }
+  #toast { font-size: 16px; max-width: 42vw; white-space: normal; text-align: center; border-radius: 16px; bottom: auto; top: 30%; line-height: 1.2; }
+  #prompt { font-size: 14px; max-width: 42vw; white-space: normal; text-align: center; border-radius: 14px; bottom: 5%; line-height: 1.2; }
+}
