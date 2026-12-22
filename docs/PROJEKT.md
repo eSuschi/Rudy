@@ -245,6 +245,16 @@ Zasada: po etapie 4 mały kawałek świata ma być w pełni grywalny i zabawny, 
   - W siatce: pasek jak w kotłowaninie (+0,08 za klepnięcie, −0,14/s, start 0,35). Wyrwanie = odrzut i hycel na chwilę wyłączony. Przegrana = wywózka: ściemnienie, powrót na start, głód −0,3, energia −0,25.
   - Kocia lista: wezwij hycla, zgub hycla, wyrwij się z siatki.
 
+- 2026-12-22 (wersja 0.12, dzielnica; plik src/city.js):
+  - Miasto leży na wschód od podwórka (x 31..111, z -31..31). Wejście: furtka we wschodnim żywopłocie przy z=0. Ulica N-S (x 38..44) z autem, ulica W-E (z 3..9), na północ od niej sklep rybny, blok A z klatką, parking, blok B, garaże, śmietnik, kiosk, skwer; na południe park ze stawem, pomostem i placem zabaw.
+  - Wydajność: wszystkie stałe bryły miasta to trzy siatki instancjonowane z kolorem na instancję (pudełka ok. 330, walce, korony). Całość dodała ok. 10 wywołań rysowania. Ludzie dalej niż 85 m nie są rysowani.
+  - Schody na klatce: rysowane stopnie + niewidoczna pochylnia jako kolizja (autostep kota 0,22 m nie radził sobie z ciągiem stopni).
+  - Sklep: 5 ryb (lada i skrzynki przy drzwiach), odnawiają się po 70 s. Kradzież: Henio goni 8 s ze ścierką, zamieszanie +0,4. Babcia Krysia na ławce: karmi gołębie (5 szt.), krzyczy za polowanie, na miauknięcie rzuca smakołyk (co 70 s). Czterech przechodniów na stałych trasach.
+  - Auto jeździ N-S i znika pod wiaduktami; hamuje i trąbi, gdy kot jest na pasie do 9 m przed maską (kot nie ginie pod kołami, to wesoła gra).
+  - Staw: wejście do wody = odrzut i „Brr, mokro". Pomost: co 4–9 s kręgi na wodzie przez 1,8 s; pacnięcie łapą w tym czasie daje rybę.
+  - Rynna na rogu bloku A jest wspinalna i prowadzi na dach (11 m). Miska na półpiętrze odnawia się po 90 s.
+  - Do zrobienia w dzielnicy: hycel i NPC nie mają wyszukiwania drogi (tylko omijanie przeszkód promieniem), więc w mieście mogą się klinować; drugi pies na smyczy; koty miejskie; wnętrze drugiego bloku; LOD symulacji przy większej liczbie mieszkańców.
+
 ### Kolejka prac (realizowana po kolei)
 1. (zrobione w 0.7) Inne koty.
 2. (zrobione w 0.7) Kot do końca.

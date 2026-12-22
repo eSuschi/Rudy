@@ -1,5 +1,5 @@
 // Kocia lista: psoty i wyczyny do odhaczenia. Nic nie trzeba, wszystko można.
-export const RANKS = [[0, 'Kociak'], [4, 'Łobuz'], [9, 'Postrach podwórka'], [15, 'Król dachów'], [22, 'Legenda osiedla']];
+export const RANKS = [[0, 'Kociak'], [5, 'Łobuz'], [11, 'Postrach podwórka'], [19, 'Król dachów'], [28, 'Legenda osiedla']];
 export function makeQuests(g) {
   // g: { prey, hunt, npcs, cats, cat, flags, scratches() }
   return [
@@ -26,6 +26,13 @@ export function makeQuests(g) {
     ['hycel', 'Narób tyle zamieszania, żeby wezwali hycla', () => g.ruckus.stats.calls >= 1],
     ['escape', 'Zgub hycla', () => g.ruckus.stats.escapes >= 1],
     ['net', 'Wyrwij się z siatki', () => g.ruckus.stats.netEscapes >= 1],
+    ['city', 'Wyjdź furtką do miasta', () => g.flags.city],
+    ['fish', 'Ukradnij rybę ze sklepu Heńka', () => g.city.stats.fish >= 1],
+    ['pond', 'Złów rybę łapą z pomostu', () => g.city.stats.pondFish >= 1],
+    ['splash', 'Wpadnij do stawu', () => g.city.stats.splashes >= 1],
+    ['stairs', 'Wyjedz miskę na klatce schodowej', () => g.city.stats.bowls >= 1],
+    ['garage', 'Wejdź na dach garaży', () => g.flags.garage],
+    ['pipe', 'Wejdź po rynnie na dach wieżowca', () => g.flags.cityRoof],
     ['broom', 'Ucieknij przed miotłą na drzewo albo płot', () => g.flags.broomEscape],
   ].map(([id, text, test]) => ({ id, text, test }));
 }

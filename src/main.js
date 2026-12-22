@@ -15,6 +15,7 @@ import { Cats } from './cats.js';
 import { Needs } from './needs.js';
 import { makeQuests, rankOf } from './quests.js';
 import { Ruckus } from './ruckus.js';
+import { City } from './city.js';
 import { Sound } from './audio.js';
 import { Settings } from './settings.js';
 import { UI } from './ui.js';
@@ -195,6 +196,7 @@ async function start(saved = {}) {
     { pc: `Przy śmietnikach rządzi czarny Smoluch. Wejdź na jego teren i wygraj pojedynek: pacaj ${K('lewym przyciskiem')}, odskakuj, gdy unosi łapę.`, tc: 'Przy śmietnikach rządzi czarny Smoluch. Wejdź na jego teren i wygraj pojedynek: <b>Łapa</b>, a gdy unosi łapę, odskocz.', done: () => cats.stats.wins + cats.stats.losses >= 1 },
     { pc: `Stań przodem do pnia drzewa i naciśnij ${K('E')}: kot podrapie pazurami. Po płocie da się chodzić.`, tc: 'Stań przodem do pnia drzewa i naciśnij <b>Drap</b>. Po płocie da się chodzić.', done: () => scratches >= 1 },
     { pc: `Zamiaucz pod drzwiami domku (${K('F')}). Pani Basia otworzy. W środku siada na krześle: wskocz jej na kolana.`, tc: 'Zamiaucz pod drzwiami domku (<b>Głos</b>). Pani Basia otworzy. W środku siada na krześle: wskocz jej na kolana.', done: () => flags.door || (npcs.stats.laps || 0) >= 1 },
+    { pc: 'We wschodnim żywopłocie jest furtka. Za nią zaczyna się miasto: sklep rybny, bloki, park ze stawem.', tc: 'We wschodnim żywopłocie jest furtka. Za nią zaczyna się miasto: sklep rybny, bloki, park ze stawem.', done: () => flags.city },
     { pc: `Reszta psot jest na kociej liście: klawisz ${K('I')}.`, tc: 'Reszta psot jest na kociej liście: łapka w lewym górnym rogu.', done: () => ui.current === 'stats' || (tipDone += 1 / 60) > 10 },
     { pc: 'To wszystko. Zostaw kota w spokoju, a sam się umyje i położy. Plac jest twój.', tc: 'To wszystko. Zostaw kota w spokoju, a sam się umyje i położy. Plac jest twój.', done: () => (tipDone += 1 / 60) > 8 },
   ];
@@ -237,8 +239,9 @@ async function start(saved = {}) {
 
   // kocia lista
   const flags = { inFlight: false, knocks: 0, roof: false, tree: false, beam: 0, door: false, bed: false, broomEscape: false };
+  const city = new City({ scene, world, cat, hunt, npcs, prey, data: level.city, api: { say: npcSay, toast: (t) => ui.toast(t) }, ruckus: (v) => ruckus.add(v) });
   const ruckus = new Ruckus({ scene, world, cat, npcs, cats, prey, flags, api: { say: npcSay, toast: (t) => ui.toast(t) } });
-  const quests = makeQuests({ prey, hunt, npcs, cats, cat, flags, ruckus, scratches: () => scratches });
+  const quests = makeQuests({ prey, hunt, npcs, cats, cat, flags, ruckus, city, scratches: () => scratches });
   const questDone = new Set(); let questT = 0;
   function checkQuests(dt) {
     const p = cat.pos;
@@ -248,6 +251,7 @@ async function start(saved = {}) {
     const inHouse = p.x > 10.1 && p.x < 15.9 && p.z > 2.6 && p.z < 7.4;
     if (npcs.doorAsked && inHouse) { flags.door = true; } if (npcs.door.target === 0 && !inHouse) npcs.doorAsked = npcs.doorAsked && npcs.door.t > -30;
     if (rig.sleep > 0.8 && inHouse && p.y > 0.3) flags.bed = true;
+    if (p.x > 47 && p.y > 10.8) flags.cityRoof = true; if (p.x > 85 && p.z < -22.5 && p.y > 2.3 && cat.grounded) flags.garage = true; if (p.x > 34) flags.city = true;
     if (npcs.zenek.state === 'chase' && p.y > 1.0) flags.broomEscape = true;
     questT -= dt; if (questT > 0) return; questT = 0.5;
     for (const q of quests) if (!questDone.has(q.id) && q.test()) {
@@ -297,6 +301,7 @@ async function start(saved = {}) {
     for (const ev of prey.events) if (ev.type === 'caught' && !ev._h) { ev._h = true; hunt.onCatch(ev.prey, ev.inFlight); }
     hunt.update(SIM_DT);
     npcs.update(SIM_DT);
+    city.update(SIM_DT);
     cats.update(SIM_DT);
     ruckus.update(SIM_DT);
     if (takenT > 0) { takenT -= SIM_DT; if (takenT <= 0) { cat.teleport(level.spawn, level.spawnYaw); camRig.snapBehind(cat.yaw); needs.add('hunger', -0.3); needs.add('energy', -0.25); $('fade').classList.remove('on'); ui.toast('Wróciłeś na swoje podwórko. Trochę ci zeszło', 3.5); } }
@@ -404,6 +409,15 @@ async function start(saved = {}) {
       }
     }
     ruckus.events.length = 0;
+    for (const ev of city.events) {
+      if (ev.type === 'honk') sound.blip(430, 0.35, 'square', 0.07, 1);
+      else if (ev.type === 'splash') { sound.blip(260, 0.3, 'sine', 0.12, 0.3); prey.puff(ev.pos, 0x9fd0ee, 10); rig.flinch(1); needs.add('fun', -0.05); }
+      else if (ev.type === 'fished') { sound.caught(); prey.puff(ev.pos, 0x9fd0ee, 8); needs.add('fun', 0.3); }
+      else if (ev.type === 'yell') sound.blip(300, 0.2, 'sawtooth', 0.05, 0.7);
+      else if (ev.type === 'broom') sound.blip(140, 0.12, 'square', 0.1, 0.5);
+      else if (ev.type === 'treat') sound.purr();
+    }
+    city.events.length = 0;
     { const rb = $('n-ruckus'), w = Math.round(ruckus.level * 100); if (rb._w !== w) { rb._w = w; rb.style.width = (ruckus.active ? 100 : w) + '%'; rb.parentNode.classList.toggle('off', w < 4 && !ruckus.active); } }
     // podpowiedź, co zrobić ze zdobyczą
     const st = hunt.struggle;
@@ -472,7 +486,7 @@ async function start(saved = {}) {
       <section class="wide"><h3>Kocia lista ${questDone.size}/${quests.length}</h3><ul class="ql">${ql}</ul></section>
       <section><h3>Samopoczucie</h3><dl class="kv">${row('Głód', pct(needs.v.hunger))}${row('Energia', pct(needs.v.energy))}${row('Zabawa', pct(needs.v.fun))}${row('Forma', needs.inForm ? 'świetna (+8% prędkości)' : 'zwykła')}</dl>
       <h3>Łowy</h3><dl class="kv">${row('Złapane', prey.caught)}${row('Wróble', by['Wróbel'] || 0)}${row('Gołębie', by['Gołąb'] || 0)}${row('Myszy', by['Mysz'] || 0)}${row('Motyle', by['Motyl'] || 0)}${row('Zjedzone', hunt.eaten)}${row('Uciekło z łap', hunt.escapes)}</dl></section>
-      <section><h3>Sąsiedzi</h3><dl class="kv">${row('Głaskania', n.pets)}${row('Miski od Pani Basi', n.fed)}${row('Drzemki na kolanach', n.laps || 0)}${row('Zamieszanie', Math.round(ruckus.level * 100) + '%')}${row('Wezwania hycla', ruckus.stats.calls)}${row('Ucieczki przed hyclem', ruckus.stats.escapes)}${row('Wywózki', ruckus.stats.taken)}${row('Skradzione kiełbasy', n.stolen)}${row('Pogonie z miotłą', n.shooed)}${row('Burek pacnięty w nos', n.dogSlaps)}${row('Burek przesyczany', n.hissWins || 0)}${row('Capnięcia od Burka', n.bitten)}${row('Wygrane ze Smoluchem', k.wins)}${row('Przegrane ze Smoluchem', k.losses)}</dl>
+      <section><h3>Sąsiedzi</h3><dl class="kv">${row('Głaskania', n.pets)}${row('Miski od Pani Basi', n.fed)}${row('Drzemki na kolanach', n.laps || 0)}${row('Zamieszanie', Math.round(ruckus.level * 100) + '%')}${row('Wezwania hycla', ruckus.stats.calls)}${row('Ucieczki przed hyclem', ruckus.stats.escapes)}${row('Wywózki', ruckus.stats.taken)}${row('Ryby ze sklepu', city.stats.fish)}${row('Ryby ze stawu', city.stats.pondFish)}${row('Kąpiele w stawie', city.stats.splashes)}${row('Skradzione kiełbasy', n.stolen)}${row('Pogonie z miotłą', n.shooed)}${row('Burek pacnięty w nos', n.dogSlaps)}${row('Burek przesyczany', n.hissWins || 0)}${row('Capnięcia od Burka', n.bitten)}${row('Wygrane ze Smoluchem', k.wins)}${row('Przegrane ze Smoluchem', k.losses)}</dl>
       <h3>Kocie sprawy</h3><dl class="kv">${row('Przebyta droga', stat.dist < 1000 ? Math.round(stat.dist) + ' m' : (stat.dist / 1000).toFixed(2).replace('.', ',') + ' km')}${row('Czas gry', mm + ' min')}${row('Skoki', cat.stats.jumps + cat.stats.leaps)}${row('Wspinaczki', cat.stats.climbs)}${row('Drapania', scratches)}${row('Miauknięcia', cat.stats.meows)}${row('Syknięcia', cat.stats.hisses || 0)}</dl></section>`;
     ui.open('stats');
   }
@@ -507,7 +521,7 @@ async function start(saved = {}) {
 
   // narzędzia do testów automatycznych
   window.__rudy = {
-    THREE, cat, rig, camRig, input, focus, prey, hunt, npcs, cats, needs, flags, quests, questDone, ruckus, level, world, settings, ui, TUNE, renderer, scene, camera,
+    THREE, cat, rig, camRig, input, focus, prey, hunt, npcs, cats, needs, flags, quests, questDone, ruckus, city, level, world, settings, ui, TUNE, renderer, scene, camera,
     get state() { return state; }, startGame, pause,
     /** Wykonaj n kroków symulacji; rysuj tylko ostatnią klatkę. */
     advance(n, draw = true) { for (let i = 0; i < n; i++) { handleMenuKeys(); tick(); render(SIM_DT, 1, draw && i === n - 1); } },

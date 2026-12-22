@@ -1,6 +1,6 @@
 {
   "name": "rudy",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "description": "Rudy: symulator kota w przeglądarce (three.js + Rapier)",
   "type": "module",

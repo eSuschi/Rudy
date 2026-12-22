@@ -1,6 +1,7 @@
 // Plac testowy z szarych brył: wszystko, na czym sprawdzamy ruch kota.
 import * as THREE from 'three';
 import { RAPIER, G_WORLD, G_PROP, cg } from './physics.js';
+import { buildCity } from './city.js';
 
 const WORLD_GROUPS = cg(G_WORLD, 0xffff);
 const PROP_GROUPS = cg(G_PROP, 0xffff);
@@ -108,7 +109,7 @@ export function buildLevel(scene, world) {
 
   // granice: żywopłot + niewidzialna ściana
   const B = 31;
-  for (const [x, z, w, d] of [[0, -B, 2 * B, 0.8], [0, B, 2 * B, 0.8], [-B, 0, 0.8, 2 * B], [B, 0, 0.8, 2 * B]]) {
+  for (const [x, z, w, d] of [[0, -B, 2 * B, 0.8], [0, B, 2 * B, 0.8], [-B, 0, 0.8, 2 * B], [B, -17, 0.8, 28], [B, 17, 0.8, 28]]) { // we wschodnim żywopłocie jest furtka do miasta
     sbox(x, 0, z, w, 0.7, d, mat.hedge, { collide: false });
     sbox(x, 0, z, w, 14, d, mat.hedge, { visible: false });
   }
@@ -271,6 +272,10 @@ export function buildLevel(scene, world) {
     { a: new THREE.Vector3(-3.6, 0, -9.7), b: new THREE.Vector3(5.6, 0, -9.7) },
     { a: new THREE.Vector3(-7.4, 0, BZ + 0.25), b: new THREE.Vector3(7.4, 0, BZ + 0.25) },
   ];
+  // ---------- miasto za furtką ----------
+  const city = buildCity({ world, group, climbable, sbox, dbox, dcyl, mat });
+  perches.push(...city.perches); birdSpots.push(...city.birdSpots); mousePaths.push(...city.mousePaths); flutterSpots.push(...city.flutterSpots);
+
   // nory (ciemne plamki przy ścianie)
   for (const p of mousePaths) for (const h of [p.a, p.b]) {
     addMesh(sphGeo, mat.dark, h.x, 0.02, h.z, 0.09, 0.07, 0.05, null, false).material = new THREE.MeshBasicMaterial({ color: 0x1a1512 });
@@ -287,5 +292,5 @@ export function buildLevel(scene, world) {
     }
   }
 
-  return { group, dynamic, sync, spawn: new THREE.Vector3(0, 0, 6), spawnYaw: Math.PI, perches, birdSpots, mousePaths, flutterSpots, climbable };
+  return { group, dynamic, sync, spawn: new THREE.Vector3(0, 0, 6), spawnYaw: Math.PI, city, perches, birdSpots, mousePaths, flutterSpots, climbable };
 }

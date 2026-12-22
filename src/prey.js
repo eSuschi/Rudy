@@ -234,8 +234,8 @@ export class PreyManager {
   constructor(scene, level) {
     this.scene = scene; this.level = level; this.list = [];
     level.birdSpots.forEach((s, i) => {
-      const n = i === 4 ? 3 : 2;
-      for (let k = 0; k < n; k++) this.list.push(new Bird(scene, i === 4 || i === 5 ? 'pigeon' : 'sparrow', s, level));
+      const n = s.n || (i === 4 ? 3 : 2);
+      for (let k = 0; k < n; k++) this.list.push(new Bird(scene, s.kind || (i === 4 || i === 5 ? 'pigeon' : 'sparrow'), s, level));
     });
     for (const p of level.mousePaths) { this.list.push(new Mouse(scene, p)); this.list.push(new Mouse(scene, p)); }
     const cols = [0xf2c43d, 0xffffff, 0xf08a24, 0x9ad0f5];

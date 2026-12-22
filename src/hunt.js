@@ -70,10 +70,12 @@ export class Hunt {
   }
 
   /** Jedzenie leżące u ludzi (np. kiełbasa na talerzu). */
-  addFood(pos) {
-    const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.09, 3, 8), new THREE.MeshStandardMaterial({ color: 0xb5553c, roughness: 0.6 }));
+  addFood(pos, o = {}) {
+    const color = o.color || 0xb5553c;
+    const geo = o.fish ? new THREE.SphereGeometry(1, 10, 8).scale(0.03, 0.018, 0.085) : new THREE.CapsuleGeometry(0.018, 0.09, 3, 8);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: o.fish ? 0.35 : 0.6, metalness: o.fish ? 0.3 : 0 }));
     mesh.castShadow = true; this.scene.add(mesh);
-    const it = { mesh, kind: 'food', name: 'Kiełbasa', color: 0xb5553c, state: 'ground', pos: pos.clone(), vel: new THREE.Vector3(), t: -1e6, scale: 1, spin: 0, roll: 0 };
+    const it = { mesh, kind: 'food', name: o.name || 'Kiełbasa', color, state: 'ground', pos: pos.clone(), vel: new THREE.Vector3(), t: -1e6, scale: 1, spin: 0, roll: 0 };
     this.items.push(it); return it;
   }
 
