@@ -3,7 +3,7 @@
 // głowa śledząca cel, ogon na sprężynach, uszy, mruganie, amortyzacja lądowania,
 // siad po chwili bezruchu, wspinaczka po pionowej ścianie.
 import * as THREE from 'three';
-import { Loft, furTexture, tailTexture, legTexture } from './loft.js';
+import { Loft, furTexture, tailTexture, legTexture, headTexture } from './loft.js';
 import { groundY } from './physics.js';
 
 const V = () => new THREE.Vector3();
@@ -67,7 +67,7 @@ export class CatRig {
 
     // głowa
     const h = this.head = new THREE.Group(); this.group.add(h);
-    const skull = ball(0.06, m.orange, h); skull.scale.set(0.063, 0.055, 0.06);
+    const skull = ball(0.06, new THREE.MeshStandardMaterial({ map: headTexture(C, pal.pattern || 'tabby'), roughness: 0.85 }), h); skull.scale.set(0.063, 0.055, 0.06);
     const muz = ball(0.03, m.cream, h); muz.scale.set(0.036, 0.024, 0.03); muz.position.set(0, -0.018, 0.043);
     const chin = ball(0.02, m.cream, h); chin.scale.set(0.028, 0.018, 0.022); chin.position.set(0, -0.034, 0.03);
     const nose = ball(0.008, m.pink, h); nose.scale.set(0.01, 0.007, 0.007); nose.position.set(0, -0.006, 0.072);
@@ -99,8 +99,8 @@ export class CatRig {
         pos: V(), from: V(), swing: false, settleT: 0,
         joint: V(), knee: V(), end: V(), hock: V(),
         skin: new Loft(20, 10, legMat), pts: Array.from({ length: 6 }, () => V()),
-        rx: new Float32Array(front ? [0.013, 0.02, 0.024, 0.02, 0.016, 0.013] : [0.015, 0.022, 0.03, 0.023, 0.016, 0.013]), // na boki; zaokrąglony początek schowany w tułowiu
-        ry: new Float32Array(front ? [0.015, 0.026, 0.031, 0.022, 0.017, 0.014] : [0.018, 0.034, 0.044, 0.029, 0.018, 0.014]), // przód-tył: udo szerokie
+        rx: new Float32Array(front ? [0.018, 0.027, 0.025, 0.02, 0.016, 0.013] : [0.022, 0.033, 0.031, 0.023, 0.016, 0.013]), // na boki; zaokrąglony początek schowany w tułowiu
+        ry: new Float32Array(front ? [0.022, 0.035, 0.031, 0.022, 0.017, 0.014] : [0.03, 0.05, 0.045, 0.029, 0.018, 0.014]), // przód-tył: udo szerokie
         paw: ball(0.022, m.cream),
       };
       this.group.add(leg.skin.mesh);
@@ -438,8 +438,8 @@ export class CatRig {
         leg.paw.position.copy(_b).addScaledVector(dn, 0.006);
       }
       // korzeń nogi wchodzi w tułów z boku, jak prawdziwa kończyna
-      { const P = leg.pts; const sd = leg.front ? S : Sh; P[0].copy(leg.joint).addScaledVector(dn, 0.022).addScaledVector(sd, -leg.side * 0.032); P[1].copy(leg.joint).addScaledVector(sd, -leg.side * 0.016); P[2].lerpVectors(leg.joint, leg.knee, 0.5).addScaledVector(sd, -leg.side * 0.006); P[3].copy(leg.knee); P[4].copy(leg.end); P[5].copy(_b);
-        leg.skin.blendDir = (leg.out || (leg.out = V())).copy(sd).multiplyScalar(leg.side); leg.skin.blendUpto = 0.42;
+      { const P = leg.pts; const sd = leg.front ? S : Sh; P[0].copy(leg.joint).addScaledVector(dn, 0.03).addScaledVector(sd, -leg.side * 0.016); P[1].copy(leg.joint); P[2].lerpVectors(leg.joint, leg.knee, 0.5); P[3].copy(leg.knee); P[4].copy(leg.end); P[5].copy(_b);
+        leg.skin.blendDir = (leg.out || (leg.out = V())).copy(sd).multiplyScalar(leg.side); leg.skin.blendUpto = 0.3;
         leg.skin.fromControls(P, leg.rx, leg.ry); leg.skin.build(leg.front ? fwF : fwH); }
       leg.paw.scale.set(0.021, climbing ? 0.021 : 0.015, 0.027); leg.paw.rotation.set(0, yaw, 0);
     }
@@ -495,11 +495,11 @@ export class CatRig {
     { // skóra: zad → biodra → środek → łopatki → pierś → szyja → głowa
       const P = this.skinPts, rx = this.skinRx, ry = this.skinRy, br = this.br, sq = 1 + this.squash * 0.12;
       const ax = _d.subVectors(Ps, Ph).normalize();
-      P[0].copy(Ph).addScaledVector(ax, -0.082).addScaledVector(dn, 0.004); rx[0] = 0.012; ry[0] = 0.012;
+      P[0].copy(Ph).addScaledVector(ax, -0.082).addScaledVector(dn, 0.004); rx[0] = 0.002; ry[0] = 0.002;
       P[1].copy(Ph).addScaledVector(ax, -0.05); rx[1] = 0.056; ry[1] = 0.058;
-      P[2].copy(Ph); rx[2] = 0.079 * sq; ry[2] = 0.074;
-      P[3].copy(this.midP); rx[3] = 0.074 * br * sq; ry[3] = 0.076 * br;
-      P[4].copy(Ps); rx[4] = 0.076 * br; ry[4] = 0.078 * br;
+      P[2].copy(Ph); rx[2] = 0.07 * sq; ry[2] = 0.074;
+      P[3].copy(this.midP); rx[3] = 0.071 * br * sq; ry[3] = 0.074 * br;
+      P[4].copy(Ps); rx[4] = 0.069 * br; ry[4] = 0.078 * br;
       P[5].copy(_b).addScaledVector(fwF, 0.03).addScaledVector(dn, -0.012); rx[5] = 0.054; ry[5] = 0.06;
       P[6].lerpVectors(P[5], _c, 0.6); rx[6] = 0.043; ry[6] = 0.045;
       P[7].copy(hp).addScaledVector(fwF, -0.004); rx[7] = 0.036; ry[7] = 0.036;

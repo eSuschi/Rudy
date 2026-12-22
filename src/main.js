@@ -348,6 +348,7 @@ async function start(saved = {}) {
     if (playing && cat.mode === 'charge' && cat.hasAim) look = lookAt.copy(cat.aim);
     rig.pinning = !!(hunt.held && (hunt.held.state === 'pinned' || hunt.held.state === 'eating')); rig.noRest = !!hunt.held || !!npcs.threat || !!cats.threat;
     const thr = cats.threat || npcs.threat;
+    rig.group.visible = camRig.curDist > 0.45; // kamera przyciśnięta do kota: nie pokazuj go od środka
     rig.petted = !!npcs.petting; rig.pawHigh = !!cats.threat; rig.boxT = !!cats.fight && !cats.clinch && cats.rival.dist(cat.pos) < 1.25 && cat.pawT < 0.65 && cat.speedH < 1.2 && cat.grounded;
     rig.puffT = !!thr && !cat.busy || !!cats.clinch; rig.lashT = !!cats.threat || !!cats.fight; rig.spinT = cats.clinch ? 10 : 0; rig.kickT = !!cats.clinch || !!ruckus.net; rig.cowerT = !!ruckus.net; if (ruckus.net) rig.puffT = true;
     rig.archT = !!thr && cat.speedH < 2.2 && !cat.busy; if (thr && playing && !cat.busy) look = lookAt.set(thr.pos.x, thr === cats.threat ? 0.22 : 0.45, thr.pos.z);

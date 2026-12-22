@@ -54,13 +54,20 @@ export class CameraRig {
     this.pivotY += (targetY - this.pivotY) * (1 - Math.exp(-14 * dt));
     this.pivot.set(catPos.x, this.pivotY, catPos.z);
 
-    const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
-    const dir = { x: Math.sin(this.yaw) * cp, y: sp, z: Math.cos(this.yaw) * cp };
-    const want = opts.menu ? 2.4 : this.dist;
-    let allowed = want;
-    const hit = this.world.castShape(this.pivot, { x: 0, y: 0, z: 0, w: 1 }, dir, this.ball, 0, want, true,
-      QF.NO_DYNAMIC | QF.NO_KINEMATIC | QF.NO_SENSORS);
-    if (hit) allowed = Math.max(0.3, hit.time_of_impact - 0.02);
+    const want = opts.menu ? 2.4 : this.dist, dir = { x: 0, y: 0, z: 0 };
+    const probe = (pitch) => { // ile miejsca ma kamera w tym kierunku
+      const cp = Math.cos(pitch), sp = Math.sin(pitch); dir.x = Math.sin(this.yaw) * cp; dir.y = sp; dir.z = Math.cos(this.yaw) * cp;
+      const hit = this.world.castShape(this.pivot, { x: 0, y: 0, z: 0, w: 1 }, dir, this.ball, 0, want, true, QF.NO_DYNAMIC | QF.NO_KINEMATIC | QF.NO_SENSORS);
+      return hit ? Math.max(0.3, hit.time_of_impact - 0.02) : want;
+    };
+    // ciasno (ściana tuż za kotem): zamiast wchodzić w kota i w ścianę, kamera unosi się i patrzy z góry
+    let liftT = 0; const a0 = probe(this.pitch);
+    if (a0 < Math.min(0.85, want) && !opts.menu) {
+      const p1 = Math.min(1.45, this.pitch + 0.5), p2 = Math.min(1.45, this.pitch + 1.0), a1 = probe(p1), a2 = probe(p2);
+      if (a1 > a0 + 0.25) liftT = p1 - this.pitch; if (a2 > Math.max(a1, a0) + 0.25) liftT = p2 - this.pitch;
+    }
+    this.lift = (this.lift || 0) + (liftT - (this.lift || 0)) * (1 - Math.exp(-(liftT > (this.lift || 0) ? 9 : 2.5) * dt));
+    const allowed = probe(this.pitch + this.lift);
     if (allowed < this.curDist) this.curDist += (allowed - this.curDist) * (1 - Math.exp(-40 * dt));
     else this.curDist += (allowed - this.curDist) * (1 - Math.exp(-5 * dt));
 

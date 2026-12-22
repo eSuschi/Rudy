@@ -1,6 +1,7 @@
 // Mieszkańcy placu: kociara (głaszcze i karmi), zrzęda przy stoliku (goni z miotłą),
 // przechodzień oraz pies na łańcuchu. Proste maszyny stanów + omijanie przeszkód promieniem.
 import * as THREE from 'three';
+import { Loft, dogTexture } from './loft.js';
 import { RAPIER, G_WORLD, cg, QF } from './physics.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -22,9 +23,13 @@ function humanMesh(c) {
   const head = new THREE.Group(); head.position.y = 0.74; torso.add(head);
   part(sph, skin, head, 0.12, 0.135, 0.125); part(sph, hair, head, 0.125, 0.1, 0.13, 0, 0.055, -0.015);
   part(sph, skin, head, 0.02, 0.02, 0.03, 0, -0.01, 0.12);
+  for (const sx of [-1, 1]) { part(sph, M(0x2a2018), head, 0.014, 0.017, 0.01, sx * 0.045, 0.025, 0.108).castShadow = false; part(sph, skin, head, 0.018, 0.03, 0.02, sx * 0.118, 0.0, 0).castShadow = false; }
+  part(new THREE.CylinderGeometry(0.05, 0.06, 0.1, 8), skin, torso, 1, 1, 1, 0, 0.64, 0).castShadow = false; // szyja
   const limb = (mat, len, r, x, y, parent) => { const p = new THREE.Group(); p.position.set(x, y, 0); parent.add(p); part(new THREE.CapsuleGeometry(r, len, 3, 8), mat, p, 1, 1, 1, 0, -len / 2 - r * 0.5, 0); return p; };
   const arms = [limb(shirt, 0.5, 0.055, -0.25, 0.52, torso), limb(shirt, 0.5, 0.055, 0.25, 0.52, torso)];
   const legs = [limb(pants, 0.72, 0.075, -0.1, 0.95, g), limb(pants, 0.72, 0.075, 0.1, 0.95, g)];
+  for (const a of arms) part(sph, skin, a, 0.05, 0.06, 0.05, 0, -0.6, 0).castShadow = false; // dłonie
+  for (const l of legs) part(sph, M(c.shoes || 0x3a2a20), l, 0.075, 0.05, 0.13, 0, -0.84, 0.04); // buty
   // miotła (widoczna tylko w pogoni)
   const broom = new THREE.Group(); broom.position.set(0, -0.55, 0.05); arms[1].add(broom); broom.visible = false;
   part(new THREE.CylinderGeometry(0.015, 0.015, 1.3, 6), M(0xb08a5a), broom, 1, 1, 1, 0, -0.2, 0.3).rotation.x = Math.PI / 2 - 0.5;
@@ -33,16 +38,27 @@ function humanMesh(c) {
 }
 
 function dogMesh() {
-  const g = new THREE.Group(), fur = M(0x7a5230), dark = M(0x4a301c), light = M(0xc9a070);
+  const g = new THREE.Group(), fur = M(0x7a5230), dark = M(0x4a301c), light = M(0xc9a070), black = M(0x15110e);
   const body = new THREE.Group(); body.position.y = 0.42; g.add(body);
-  part(new THREE.CapsuleGeometry(0.17, 0.5, 4, 10), fur, body, 1, 1, 1).rotation.x = Math.PI / 2;
+  // tułów: gładka skóra z głęboką klatką i wciętym brzuchem, zbudowana raz (pies nie zgina grzbietu)
+  const skin = new Loft(22, 14, new THREE.MeshStandardMaterial({ map: dogTexture(0x7a5230, 0x4a301c, 0xc9a070), roughness: 0.9 }));
+  const P = [[0, 0.03, -0.44, 0.02, 0.02], [0, 0.03, -0.38, 0.12, 0.13], [0, 0.01, -0.24, 0.16, 0.165], [0, 0.025, 0, 0.15, 0.145], [0, -0.01, 0.22, 0.17, 0.195], [0, 0.07, 0.34, 0.125, 0.14], [0, 0.17, 0.42, 0.1, 0.105]];
+  skin.fromControls(P.map(([x, y, z]) => new THREE.Vector3(x, y, z)), P.map((q) => q[3]), P.map((q) => q[4])); skin.build(new THREE.Vector3(0, 1, 0)); skin.mesh.geometry.computeBoundingSphere(); skin.mesh.frustumCulled = true; body.add(skin.mesh);
   const head = new THREE.Group(); head.position.set(0, 0.2, 0.42); body.add(head);
-  part(sph, fur, head, 0.15, 0.14, 0.16); part(box, light, head, 0.12, 0.1, 0.18, 0, -0.04, 0.17); part(sph, dark, head, 0.035, 0.03, 0.03, 0, 0, 0.27);
-  for (const sx of [-1, 1]) { part(box, dark, head, 0.06, 0.14, 0.03, sx * 0.12, 0.02, -0.02).rotation.z = sx * 0.4; part(sph, M(0x15110e), head, 0.022, 0.022, 0.015, sx * 0.07, 0.05, 0.13); }
-  const tail = new THREE.Group(); tail.position.set(0, 0.12, -0.4); body.add(tail); part(new THREE.CapsuleGeometry(0.03, 0.26, 3, 6), fur, tail, 1, 1, 1, 0, 0.14, -0.05).rotation.x = -0.5;
+  part(sph, fur, head, 0.15, 0.14, 0.16); part(sph, light, head, 0.075, 0.062, 0.12, 0, -0.045, 0.16); part(sph, light, head, 0.06, 0.035, 0.09, 0, -0.085, 0.13); part(sph, black, head, 0.036, 0.03, 0.03, 0, -0.02, 0.275);
+  for (const sx of [-1, 1]) { // oklapnięte uszy, oczy, brwi
+    const ear = part(sph, dark, head, 0.04, 0.095, 0.06, sx * 0.135, 0.01, -0.03); ear.rotation.z = sx * 0.35;
+    part(sph, black, head, 0.024, 0.026, 0.016, sx * 0.07, 0.045, 0.13).castShadow = false; part(sph, light, head, 0.03, 0.014, 0.02, sx * 0.07, 0.082, 0.125).castShadow = false;
+  }
+  const tail = new THREE.Group(); tail.position.set(0, 0.12, -0.4); body.add(tail);
+  const tm = part(new THREE.CylinderGeometry(0.014, 0.034, 0.3, 8), fur, tail, 1, 1, 1, 0, 0.14, -0.05); tm.rotation.x = -0.5; part(sph, light, tail, 0.02, 0.03, 0.02, 0, 0.275, -0.125).castShadow = false;
   const legs = [];
-  for (const [x, z] of [[-0.12, 0.26], [0.12, 0.26], [-0.12, -0.26], [0.12, -0.26]]) { const p = new THREE.Group(); p.position.set(x, 0.38, z); g.add(p); part(new THREE.CapsuleGeometry(0.045, 0.28, 3, 6), fur, p, 1, 1, 1, 0, -0.18, 0); legs.push(p); }
-  part(box, M(0xc0392b), body, 0.36, 0.05, 0.05, 0, 0.1, 0.3); // obroża
+  for (const [x, z] of [[-0.12, 0.26], [0.12, 0.26], [-0.12, -0.26], [0.12, -0.26]]) {
+    const p = new THREE.Group(); p.position.set(x, 0.38, z); g.add(p);
+    part(new THREE.CylinderGeometry(z > 0 ? 0.056 : 0.07, 0.038, 0.34, 8), fur, p, 1, 1, 1, 0, -0.17, 0); part(sph, light, p, 0.05, 0.034, 0.066, 0, -0.35, 0.018); legs.push(p);
+  }
+  const collar = part(new THREE.TorusGeometry(0.118, 0.02, 6, 16), M(0xc0392b), body, 1, 1, 1, 0, 0.115, 0.36); collar.rotation.x = 0.75; // obroża z blaszką
+  part(sph, M(0xd9b24a), body, 0.022, 0.026, 0.012, 0, 0.0, 0.43).castShadow = false;
   return { g, body, head, tail, legs };
 }
 

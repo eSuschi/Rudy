@@ -10,7 +10,7 @@ export class Loft {
     this.M = M; this.N = N; const W = N + 1;
     this.pos = new Float32Array(M * W * 3); this.nor = new Float32Array(M * W * 3); const uv = new Float32Array(M * W * 2), idx = [];
     for (let i = 0; i < M; i++) for (let k = 0; k < W; k++) { uv[(i * W + k) * 2] = i / (M - 1); uv[(i * W + k) * 2 + 1] = k / N; }
-    for (let i = 0; i < M - 1; i++) for (let k = 0; k < N; k++) { const a = i * W + k, b = a + 1, c = a + W, d = c + 1; idx.push(a, b, c, b, d, c); }
+    for (let i = 0; i < M - 1; i++) for (let k = 0; k < N; k++) { const a = i * W + k, b = a + 1, c = a + W, d = c + 1; idx.push(a, c, b, b, c, d); } // ściany zwrócone na zewnątrz
     const g = this.geo = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx);
     this.mesh = new THREE.Mesh(g, material); this.mesh.frustumCulled = false; this.mesh.castShadow = true;
@@ -88,7 +88,7 @@ export function furTexture(C, pattern = 'tabby') {
   // jasny spód: brzuch, pierś i podgardle, z miękką krawędzią
   const belly = (u0, u1, half) => { const gr = g.createLinearGradient(0, (0.5 - half) * H, 0, (0.5 + half) * H); const c = hex(C.cream);
     gr.addColorStop(0, c + '00'); gr.addColorStop(0.28, c + 'ff'); gr.addColorStop(0.72, c + 'ff'); gr.addColorStop(1, c + '00'); g.fillStyle = gr; g.fillRect(u0 * W, (0.5 - half) * H, (u1 - u0) * W, 2 * half * H); };
-  if (pattern !== 'solid') { belly(0.1, 0.62, 0.15); belly(0.6, 1, 0.23); }
+  if (pattern !== 'solid') { belly(0.08, 0.62, 0.2); belly(0.6, 1, 0.27); }
   else { g.fillStyle = hex(C.locket || C.cream); g.beginPath(); g.ellipse(0.74 * W, 0.5 * H, 0.05 * W, 0.07 * H, 0, 0, 7); g.fill(); } // jednolity kot: mała plamka na piersi
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 }
@@ -112,3 +112,27 @@ export function legTexture(C, pattern = 'tabby') {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+
+/** Sierść psa: jasny spód, ciemne siodło na grzbiecie. u = od zadu do karku. */
+export function dogTexture(base, dark, light) {
+  const W = 128, H = 128, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+  g.fillStyle = hex(base); g.fillRect(0, 0, W, H);
+  for (const top of [0, H]) { const gr = g.createLinearGradient(0, top, 0, top + (top ? -1 : 1) * H * 0.3); gr.addColorStop(0, hex(dark) + 'ff'); gr.addColorStop(1, hex(dark) + '00'); g.fillStyle = gr; g.fillRect(0.12 * W, Math.min(top, top + (top ? -1 : 1) * H * 0.3), 0.6 * W, H * 0.3); }
+  const gr = g.createLinearGradient(0, 0.3 * H, 0, 0.7 * H); gr.addColorStop(0, hex(light) + '00'); gr.addColorStop(0.35, hex(light) + 'ff'); gr.addColorStop(0.65, hex(light) + 'ff'); gr.addColorStop(1, hex(light) + '00');
+  g.fillStyle = gr; g.fillRect(0.05 * W, 0.3 * H, 0.95 * W, 0.4 * H);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+/** Futro głowy (kula: u dookoła, pyszczek przy u=0.25; v od czubka do brody). Pręgi na czole i policzkach. */
+export function headTexture(C, pattern = 'tabby') {
+  const W = 256, H = 128, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+  g.fillStyle = hex(C.orange); g.fillRect(0, 0, W, H);
+  g.strokeStyle = hex(C.dark); g.fillStyle = hex(C.dark); g.lineCap = 'round';
+  if (pattern === 'tabby') {
+    const line = (u0, v0, u1, v1, w) => { g.lineWidth = w; g.beginPath(); g.moveTo(u0 * W, v0 * H); g.lineTo(u1 * W, v1 * H); g.stroke(); };
+    for (const du of [-0.075, -0.028, 0.028, 0.075]) line(0.25 + du, 0.06, 0.25 + du * 0.75, 0.33, 4.5); // „M” na czole
+    for (const s of [-1, 1]) { line(0.25 + s * 0.13, 0.5, 0.25 + s * 0.2, 0.47, 3.5); line(0.25 + s * 0.13, 0.6, 0.25 + s * 0.21, 0.6, 3.5); } // policzki
+    for (const u of [0.6, 0.68, 0.75, 0.82, 0.9]) line(u, 0.08, u, 0.5, 5); // tył głowy
+  } else if (pattern === 'patch') { g.beginPath(); g.ellipse(0.4 * W, 0.2 * H, 0.1 * W, 0.2 * H, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(0.78 * W, 0.3 * H, 0.09 * W, 0.2 * H, 0, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
