@@ -7,11 +7,11 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (a) => a[(Math.random() * a.length) | 0];
 const pickS = pick;
 function angDiff(a, b) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; }
-const M = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
+export const M = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
 const sph = new THREE.SphereGeometry(1, 14, 10), box = new THREE.BoxGeometry(1, 1, 1);
 const _v = new THREE.Vector3();
 
-function part(geo, mat, parent, sx, sy, sz, x = 0, y = 0, z = 0) {
+export function part(geo, mat, parent, sx, sy, sz, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
 }
 
@@ -87,7 +87,7 @@ class Agent {
   sync() { this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.h / 2 + 0.02, z: this.pos.z }); }
 }
 
-class Human extends Agent {
+export class Human extends Agent {
   constructor(world, scene, x, z, name, colors) {
     super(world, scene, x, z, 0.22, 1.7);
     this.name = name; const m = humanMesh(colors); Object.assign(this, { mesh: m.g, torso: m.torso, head: m.head, arms: m.arms, legs: m.legs, broom: m.broom });

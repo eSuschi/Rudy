@@ -239,11 +239,17 @@ Zasada: po etapie 4 mały kawałek świata ma być w pełni grywalny i zabawny, 
   - Nowe pozy w CatRig (cele ustawia sterowanie): puff, lash, cower, tailUp, bunt, box, bow, roll/spin/kick, flinch(). Bezczynność: ziewanie, losowy zestaw mycia + drapanie za uchem, po drzemce przeciąganie (przód, potem tył) i tarzanie na grzbiecie, potem znów bochenek i sen.
   - Zasoby: na GitHubie są biblioteki IK (three-ik, ossos z prototypem czworonoga) i threejs-procedural-animals; darmowego kota CC0 z bogatym zestawem animacji nie znalazłem (OpenGameArt ma tylko prosty chód, reszta płatna). Zostajemy przy animacji proceduralnej; do sprawdzenia ponownie w etapie grafiki.
 
+- 2026-12-22 (wersja 0.11, zamieszanie i hycel; plik src/ruckus.js):
+  - Zamieszanie 0..1 rośnie od psot: kradzież kiełbasy +0,4, pogoń z miotłą +0,22, bójka kotów +0,2, kotłowanina +0,15, pacnięcie psa +0,12, strącone rzeczy +0,04, łowy i syk przy ludziach, ujadający pies i siedzenie na stole (na sekundę). Samo opada 0,009/s (ok. 2 min z pełna). Czwarty, czerwony pasek w karcie kota, widoczny tylko gdy coś się dzieje.
+  - Przy 1,0 Pan Zenek dzwoni; po 7 s hycel wchodzi z najdalszego punktu. Stany: search → chase (4,0 m/s, kot w sprincie 7,5) → swing (zamach 0,45 s, zasięg 1,7 m) → netted / recover. Traci kota z oczu po 2,5 s bez linii wzroku, szuka 9–14 s i odjeżdża. Kot wysoko (>1,5 m): czeka 11 s i odpuszcza. Po dwóch nieudanych siatkach albo 50 s też odpuszcza.
+  - W siatce: pasek jak w kotłowaninie (+0,08 za klepnięcie, −0,14/s, start 0,35). Wyrwanie = odrzut i hycel na chwilę wyłączony. Przegrana = wywózka: ściemnienie, powrót na start, głód −0,3, energia −0,25.
+  - Kocia lista: wezwij hycla, zgub hycla, wyrwij się z siatki.
+
 ### Kolejka prac (realizowana po kolei)
 1. (zrobione w 0.7) Inne koty.
 2. (zrobione w 0.7) Kot do końca.
 3. (częściowo w 0.9: drzwi, kolana, rytm Pani Basi, kocia lista) Zostało: plan dnia pozostałych, więcej typów ludzi i tekstów.
-4. Zamieszanie i hycel.
+4. (zrobione w 0.11) Zamieszanie i hycel.
 5. Dzielnica z brył (etap 5): ulice, bloki z klatkami, sklep rybny, park ze stawem, graf chodników, symulacja uproszczona z dala.
 6. Grafika i dźwięk (etap 7): dobór darmowych modeli CC0 w jednym stylu, paczka dla ChatGPT na tekstury i interfejs, prawdziwe próbki dźwięków.
 7. Szlif i wydanie (etap 8).

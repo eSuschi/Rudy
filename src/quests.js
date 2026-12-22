@@ -1,5 +1,5 @@
 // Kocia lista: psoty i wyczyny do odhaczenia. Nic nie trzeba, wszystko można.
-export const RANKS = [[0, 'Kociak'], [4, 'Łobuz'], [8, 'Postrach podwórka'], [14, 'Król dachów'], [20, 'Legenda osiedla']];
+export const RANKS = [[0, 'Kociak'], [4, 'Łobuz'], [9, 'Postrach podwórka'], [15, 'Król dachów'], [22, 'Legenda osiedla']];
 export function makeQuests(g) {
   // g: { prey, hunt, npcs, cats, cat, flags, scratches() }
   return [
@@ -23,6 +23,9 @@ export function makeQuests(g) {
     ['lap', 'Połóż się na kolanach', () => (g.npcs.stats.laps || 0) >= 1],
     ['bed', 'Zdrzemnij się na łóżku', () => g.flags.bed],
     ['scratch', 'Podrap pazurami 3 razy', () => g.scratches() >= 3],
+    ['hycel', 'Narób tyle zamieszania, żeby wezwali hycla', () => g.ruckus.stats.calls >= 1],
+    ['escape', 'Zgub hycla', () => g.ruckus.stats.escapes >= 1],
+    ['net', 'Wyrwij się z siatki', () => g.ruckus.stats.netEscapes >= 1],
     ['broom', 'Ucieknij przed miotłą na drzewo albo płot', () => g.flags.broomEscape],
   ].map(([id, text, test]) => ({ id, text, test }));
 }
