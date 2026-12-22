@@ -53,9 +53,9 @@ export class Cats {
   constructor(scene, world, cat, npcs, api) {
     this.cat = cat; this.npcs = npcs; this.api = api; this.events = []; this.threat = null;
     this.stats = { wins: 0, losses: 0, greets: 0 };
-    this.rival = new CatNpc(scene, world, -20, -17, 'Smoluch', { orange: 0x2a2623, dark: 0x171514, cream: 0x34302c, eye: 0xf2c43d });
+    this.rival = new CatNpc(scene, world, -20, -17, 'Smoluch', { orange: 0x2a2623, dark: 0x171514, cream: 0x34302c, locket: 0xe9e4da, eye: 0xf2c43d, pattern: 'solid' });
     this.rival.terr = new THREE.Vector3(-20, 0, -17); this.rival.terrR = 5; // otwarty róg podwórka: walkę dobrze widać
-    this.buddy = new CatNpc(scene, world, 7.2, 8.6, 'Łatka', { orange: 0xe9e4da, dark: 0x8a8580, cream: 0xffffff, eye: 0x6fb7e9 });
+    this.buddy = new CatNpc(scene, world, 7.2, 8.6, 'Łatka', { orange: 0xe9e4da, dark: 0x8a8580, cream: 0xffffff, eye: 0x6fb7e9, pattern: 'patch' });
     this.list = [this.rival, this.buddy];
     this.fight = null; // { me, him }
     this._t = new THREE.Vector3();
