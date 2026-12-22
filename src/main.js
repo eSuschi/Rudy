@@ -16,6 +16,7 @@ import { Needs } from './needs.js';
 import { makeQuests, rankOf } from './quests.js';
 import { Ruckus } from './ruckus.js';
 import { City } from './city.js';
+import { Nav } from './nav.js';
 import { Sound } from './audio.js';
 import { Settings } from './settings.js';
 import { UI } from './ui.js';
@@ -239,8 +240,9 @@ async function start(saved = {}) {
 
   // kocia lista
   const flags = { inFlight: false, knocks: 0, roof: false, tree: false, beam: 0, door: false, bed: false, broomEscape: false };
-  const city = new City({ scene, world, cat, hunt, npcs, prey, data: level.city, api: { say: npcSay, toast: (t) => ui.toast(t) }, ruckus: (v) => ruckus.add(v) });
-  const ruckus = new Ruckus({ scene, world, cat, npcs, cats, prey, flags, api: { say: npcSay, toast: (t) => ui.toast(t) } });
+  const nav = new Nav(world); npcs.nav = nav;
+  const city = new City({ nav, scene, world, cat, hunt, npcs, prey, data: level.city, api: { say: npcSay, toast: (t) => ui.toast(t) }, ruckus: (v) => ruckus.add(v) });
+  const ruckus = new Ruckus({ nav, scene, world, cat, npcs, cats, prey, flags, api: { say: npcSay, toast: (t) => ui.toast(t) } });
   const quests = makeQuests({ prey, hunt, npcs, cats, cat, flags, ruckus, city, scratches: () => scratches });
   const questDone = new Set(); let questT = 0;
   function checkQuests(dt) {
@@ -262,9 +264,9 @@ async function start(saved = {}) {
   }
   let napSaved = false, voiceT = -1; let takenT = 0;
   const stat = { dist: 0, time: 0 };
-  function saveGame() { return Needs.save({ needs: needs.v, caught: prey.caught, eaten: hunt.eaten, pos: cat.grounded && cat.busy !== 'lap' ? cat.pos.toArray() : null, yaw: cat.yaw, tipI, wins: cats.stats.wins, quests: [...questDone] }); }
-  function newGame() { Needs.clear(); needs.v = { hunger: 0.6, energy: 0.7, fun: 0.5 }; prey.caught = 0; hunt.eaten = 0; ui.setCaught(0); tipI = 0; questDone.clear(); cat.teleport(level.spawn, level.spawnYaw); camRig.snapBehind(cat.yaw); }
-  { const sv = Needs.load(); if (sv) { Object.assign(needs.v, sv.needs || {}); prey.caught = sv.caught | 0; hunt.eaten = sv.eaten | 0; ui.setCaught(prey.caught); tipI = Math.min(tips.length, sv.tipI | 0); for (const q of sv.quests || []) questDone.add(q); if (sv.pos) { cat.teleport(new THREE.Vector3().fromArray(sv.pos), sv.yaw); camRig.snapBehind(cat.yaw); } $('m-new').classList.remove('hidden'); $('m-play').textContent = 'Kontynuuj'; } }
+  function saveGame() { return Needs.save({ needs: needs.v, caught: prey.caught, eaten: hunt.eaten, pos: cat.grounded && cat.busy !== 'lap' ? cat.pos.toArray() : null, yaw: cat.yaw, tipI, wins: cats.stats.wins, quests: [...questDone], st: { npcs: npcs.stats, cats: cats.stats, city: city.stats, ruckus: ruckus.stats, cat: cat.stats, flags, scratches, dist: stat.dist, time: stat.time } }); }
+  function newGame() { Needs.clear(); needs.v = { hunger: 0.6, energy: 0.7, fun: 0.5 }; prey.caught = 0; hunt.eaten = 0; ui.setCaught(0); tipI = 0; questDone.clear(); for (const o of [npcs.stats, cats.stats, city.stats, ruckus.stats, cat.stats, flags, stat]) for (const k in o) o[k] = typeof o[k] === 'boolean' ? false : 0; scratches = 0; cat.teleport(level.spawn, level.spawnYaw); camRig.snapBehind(cat.yaw); }
+  { const sv = Needs.load(); if (sv) { Object.assign(needs.v, sv.needs || {}); prey.caught = sv.caught | 0; hunt.eaten = sv.eaten | 0; ui.setCaught(prey.caught); tipI = Math.min(tips.length, sv.tipI | 0); for (const q of sv.quests || []) questDone.add(q); if (sv.st) { Object.assign(npcs.stats, sv.st.npcs); Object.assign(cats.stats, sv.st.cats); Object.assign(city.stats, sv.st.city); Object.assign(ruckus.stats, sv.st.ruckus); Object.assign(cat.stats, sv.st.cat); Object.assign(flags, sv.st.flags); scratches = sv.st.scratches | 0; stat.dist = sv.st.dist || 0; stat.time = sv.st.time || 0; } if (sv.pos) { cat.teleport(new THREE.Vector3().fromArray(sv.pos), sv.yaw); camRig.snapBehind(cat.yaw); } $('m-new').classList.remove('hidden'); $('m-play').textContent = 'Kontynuuj'; } }
   $('m-new').onclick = () => { newGame(); startGame(); };
 
   // ----- krok symulacji -----
@@ -521,7 +523,7 @@ async function start(saved = {}) {
 
   // narzędzia do testów automatycznych
   window.__rudy = {
-    THREE, cat, rig, camRig, input, focus, prey, hunt, npcs, cats, needs, flags, quests, questDone, ruckus, city, level, world, settings, ui, TUNE, renderer, scene, camera,
+    THREE, cat, rig, camRig, input, focus, prey, hunt, npcs, cats, needs, flags, quests, questDone, ruckus, city, nav, saveGame, level, world, settings, ui, TUNE, renderer, scene, camera,
     get state() { return state; }, startGame, pause,
     /** Wykonaj n kroków symulacji; rysuj tylko ostatnią klatkę. */
     advance(n, draw = true) { for (let i = 0; i < n; i++) { handleMenuKeys(); tick(); render(SIM_DT, 1, draw && i === n - 1); } },

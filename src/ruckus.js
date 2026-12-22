@@ -20,7 +20,7 @@ export class Ruckus {
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe8e2d0, wireframe: true, transparent: true, opacity: 0.8 }));
     this.dome.visible = false; g.scene.add(this.dome);
     h.mesh.visible = false; h.state = 'off'; this.net = null; this.last = new THREE.Vector3(); this.unseen = 0; this.total = 0;
-    this.exits = [new THREE.Vector3(-10.5, 0, 9), new THREE.Vector3(7, 0, 10), new THREE.Vector3(7.5, 0, -2), new THREE.Vector3(-10, 0, -2.6)];
+    this.exits = [new THREE.Vector3(-10.5, 0, 9), new THREE.Vector3(7, 0, 10), new THREE.Vector3(-10, 0, -2.6), new THREE.Vector3(37, 0, -20), new THREE.Vector3(63, 0, 2), new THREE.Vector3(98, 0, 12.4), new THREE.Vector3(96, 0, -20)]; // hycel przyjeżdża też do miasta
     this.prev = null; this._t = new THREE.Vector3();
   }
   get active() { return this.h.state !== 'off' && this.h.state !== 'called'; }
@@ -76,14 +76,14 @@ export class Ruckus {
         break;
       case 'called':
         if (h.t <= 0) {
-          let best = this.exits[0]; for (const e of this.exits) if (e.distanceTo(c.pos) > best.distanceTo(c.pos)) best = e;
+          let best = null; for (const e of this.exits) { const q = e.distanceTo(c.pos); if (q > 16 && (!best || q < best.distanceTo(c.pos))) best = e; } best = best || this.exits[0]; // najbliższe wejście, ale nie pod nosem
           h.pos.copy(best); h.mesh.visible = true; h.state = 'search'; h.t = 14; this.last.copy(c.pos); this.unseen = 0; this.total = 0; this.nets = 0; h.sayCd = 0;
           this.api.toast('Przyjechał hycel. Zwiewaj, schowaj się albo właź wysoko'); this.events.push({ type: 'arrived' });
         }
         break;
       case 'search': // idzie tam, gdzie ostatnio widział kota, i się rozgląda
         h.lookAt = null;
-        if (h.goto(this.last, dt, 1.9, 0.6) < 0.8) { h.halt(dt); h.yaw += dt * 1.6; }
+        if (this.nav.go(h, this.last, dt, 1.9, 0.6) < 0.8) { h.halt(dt); h.yaw += dt * 1.6; }
         if (this.sees()) { h.state = 'chase'; say(pick(['O, jest rudzielec!', 'Tu jesteś!', 'Kici, kici… chodź no tu']), 2, 4); }
         else if (h.t <= 0) this.leave(pick(['Uciekł, cholernik', 'Nie ma go. Szkoda mojego czasu']), true);
         break;
@@ -93,7 +93,7 @@ export class Ruckus {
         const high = c.pos.y > 1.5 && c.grounded || c.mode === 'climb';
         if (this.unseen > 2.5) { h.state = 'search'; h.t = 9; say(pick(['Gdzie on polazł?', 'No gdzie jesteś…']), 2, 4); }
         else if (high && d < 3.5) { h.state = 'wait'; h.t = 11; }
-        else if (d > 1.45 || c.pos.y > 1.2) h.goto(seen ? c.pos : this.last, dt, 4.0, 1.2);
+        else if (d > 1.45 || c.pos.y > 1.2) this.nav.go(h, seen ? c.pos : this.last, dt, 4.0, 1.2);
         else { h.state = 'swing'; h.t = 0.45; say('Mam cię!', 1, 0.5); }
         if (this.total > 50) this.leave('Dość tego, wracam do bazy', true);
         break;
@@ -132,7 +132,7 @@ export class Ruckus {
         break;
       case 'leave':
         h.lookAt = null;
-        if (h.goto(this.exit, dt, 1.8, 0.5) < 0.8 || h.t <= 0) { h.state = 'off'; h.mesh.visible = false; h.pos.set(60, 0, 60); }
+        if (this.nav.go(h, this.exit, dt, 1.8, 0.5) < 0.8 || h.t <= 0) { h.state = 'off'; h.mesh.visible = false; h.pos.set(60, 0, 60); }
         break;
     }
     h.sync();

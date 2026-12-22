@@ -243,14 +243,14 @@ export class City {
         else if (inShop && h.sayCd <= 0) { this.say(h, c.pos.y > 0.8 ? 'Zjeżdżaj mi z lady!' : pick(['Tylko patrzeć, nie ruszać', 'Kici, kici… rybki chcesz, co?', 'Świeży dorsz, ale nie dla ciebie']), 2.2); h.sayCd = c.pos.y > 0.8 ? 2.5 : 9; if (c.pos.y > 0.8) this.ruckus(0.05); }
         break;
       case 'chase':
-        if (h.path.length) { if (h.goto(h.path[0], dt, 3.6, 0.2) < 0.4) h.path.shift(); }
+        if (h.path.length && h.dist(this.data.henio) < 6 && c.pos.distanceTo(h.pos) > 2) { if (h.goto(h.path[0], dt, 3.6, 0.2) < 0.4) h.path.shift(); }
         else if (c.pos.y > 1.3) { h.halt(dt); h.face(c.pos, dt); if (h.sayCd <= 0) { this.say(h, 'Złaź stamtąd, bandyto!', 2); h.sayCd = 3; } }
-        else if (d > 0.95) h.goto(c.pos, dt, 4.1, 0.9);
+        else if (d > 0.95) { h.path.length = 0; this.nav.go(h, c.pos, dt, 4.1, 0.9); }
         else { h.halt(dt); h.face(c.pos, dt); if (h.swing <= 0) { h.swing = 1; this.npcs.shove(h.pos, 5, 4); this.say(h, 'A masz!', 1.2); this.events.push({ type: 'broom' }); h.t = Math.min(h.t, 2); } }
-        if (h.t <= 0 || d > 18) { h.state = 'back'; h.broom.visible = false; h.path = [V(53, 0, 1.2), V(53, 0, -2), V(56.9, 0, -3), V(56.9, 0, -6.9)]; this.say(h, 'Żebym cię tu więcej nie widział', 2.2); }
+        if (h.t <= 0 || d > 18) { h.state = 'back'; h.broom.visible = false; h.path = []; this.say(h, 'Żebym cię tu więcej nie widział', 2.2); }
         break;
       case 'back':
-        if (!h.path.length) h.state = 'stand'; else if (h.goto(h.path[0], dt, 1.6, 0.2) < 0.45) h.path.shift();
+        if (this.nav.go(h, this.data.henio, dt, 1.7, 0.3) < 0.5) h.state = 'stand';
         if (h.t < -40) { h.pos.copy(this.data.henio); h.state = 'stand'; } // zaklinował się po drodze: wraca za ladę
         break;
     }

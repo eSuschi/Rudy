@@ -205,7 +205,7 @@ export class Npcs {
     return null;
   }
   /** Wskocz na kolana. */
-  hopOnLap() { if (this.prompt() !== 'lap') return false; this.cat.startBusy('lap', 600); this.lap = true; this.stats.laps = (this.stats.laps || 0) + 1; this.say(this.basia, pickS(['No chodź, rudzielcu', 'O, wskoczył!']), 2); this.events.push({ type: 'purr' }); return true; }
+  hopOnLap() { if (this.prompt() !== 'lap') return false; this.cat.startBusy('lap', 600); this.lap = true; this.lapIn = { t: 0, from: this.cat.pos.clone() }; this.cat.events.push({ type: 'jump' }); this.stats.laps = (this.stats.laps || 0) + 1; this.say(this.basia, pickS(['No chodź, rudzielcu', 'O, wskoczył!']), 2); this.events.push({ type: 'purr' }); return true; }
   drink() { if (this.prompt() !== 'drink') return false; this.cat.startBusy('drink', 2.6); this.cat.yaw = Math.atan2(this.waterPos.x - this.cat.pos.x, this.waterPos.z - this.cat.pos.z); return true; }
   eatBowl() { if (this.prompt() !== 'bowl') return false; this.cat.startBusy('eat', 3); this.cat.yaw = Math.atan2(this.bowlPos.x - this.cat.pos.x, this.bowlPos.z - this.cat.pos.z); this.eatingBowl = true; return true; }
 
@@ -254,6 +254,12 @@ export class Npcs {
     // kolana: kot leży, dopóki gracz nie zeskoczy
     if (this.lap) {
       if (c.busy !== 'lap') { this.lap = false; b.reach = null; }
+      else if (this.lapIn) { // wskok łukiem na kolana
+        const j = this.lapIn; j.t += dt; const u = Math.min(1, j.t / 0.42), e = u * u * (3 - 2 * u);
+        c.pos.set(j.from.x + (this.chair.x - j.from.x) * e, j.from.y + (0.56 - j.from.y) * e + Math.sin(Math.PI * u) * 0.28, j.from.z + (this.chair.z - 0.36 - j.from.z) * e);
+        c.vel.set(0, (0.5 - u) * 6, 0); c.grounded = false; c.mode = 'ground'; c.yaw = Math.atan2(this.chair.x - j.from.x, this.chair.z - 0.36 - j.from.z); c.busyT = 600;
+        c.body.setNextKinematicTranslation({ x: c.pos.x, y: c.pos.y + 0.2, z: c.pos.z }); if (u >= 1) { this.lapIn = null; c.events.push({ type: 'land', impact: 3 }); } return;
+      }
       else { c.pos.set(this.chair.x, 0.56, this.chair.z - 0.36); c.vel.set(0, 0, 0); c.grounded = true; c.mode = 'ground'; c.yaw = Math.PI / 2; c.body.setNextKinematicTranslation({ x: c.pos.x, y: c.pos.y + 0.2, z: c.pos.z }); b.reach = c.pos; b.crouchT = 0.35; b.sitT = 1; this.petting = true; b.lookAt = c.pos; return; }
     }
     b.lookAt = d < 7 ? c.pos : null;
@@ -325,14 +331,14 @@ export class Npcs {
         if (z.t > 8.1) { z.halt(dt); z.face(c.pos, dt); } // wstaje od stołu: kot ma chwilę na ucieczkę
         else if (this.hissNow && d < 3 && z.sayCd <= 1) { this.say(z, 'Nie sycz mi tu!', 1.6); z.sayCd = 3; }
         else if (high) { z.halt(dt); z.face(c.pos, dt); if (z.sayCd <= 0) { this.say(z, pick(['Zejdź no tylko!', 'Jeszcze cię dorwę!']), 2); z.sayCd = 3.5; } }
-        else if (d > 0.95) z.goto(c.pos, dt, 4.3, 0.9);
+        else if (d > 0.95) (this.nav ? this.nav.go(z, c.pos, dt, 4.3, 0.9) : z.goto(c.pos, dt, 4.3, 0.9));
         else { z.halt(dt); z.face(c.pos, dt); if (z.swing <= 0) { z.swing = 1; this.shove(z.pos, 5.5, 4.2); this.say(z, 'Paszoł!', 1.2); this.events.push({ type: 'broom' }); z.t = Math.min(z.t, 2.5); } }
         if (z.t <= 0 || d > 16) { z.state = 'back'; z.broom.visible = false; this.say(z, 'I żebym cię tu więcej nie widział', 2.4); }
         break;
       }
       case 'back':
         this._t.set(z.home.x - 0.45, 0, z.home.z);
-        if (z.goto(this._t, dt, 1.3, 0.25) < 0.3) { z.state = 'sit'; z.sayCd = 2; this.onTableT = 0; }
+        if ((this.nav ? this.nav.go(z, this._t, dt, 1.3, 0.25) : z.goto(this._t, dt, 1.3, 0.25)) < 0.3) { z.state = 'sit'; z.sayCd = 2; this.onTableT = 0; }
         break;
     }
   }

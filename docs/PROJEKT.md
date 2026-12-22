@@ -255,6 +255,11 @@ Zasada: po etapie 4 mały kawałek świata ma być w pełni grywalny i zabawny, 
   - Rynna na rogu bloku A jest wspinalna i prowadzi na dach (11 m). Miska na półpiętrze odnawia się po 90 s.
   - Do zrobienia w dzielnicy: hycel i NPC nie mają wyszukiwania drogi (tylko omijanie przeszkód promieniem), więc w mieście mogą się klinować; drugi pies na smyczy; koty miejskie; wnętrze drugiego bloku; LOD symulacji przy większej liczbie mieszkańców.
 
+- 2026-12-22 (wersja 0.13, poprawki tego, co jest):
+  - src/nav.js: 62 punkty na chodnikach i placach, krawędzie tam, gdzie człowiek przejdzie prosto (3 promienie), Dijkstra + wygładzanie początku i końca trasy. Używają: hycel (szukanie, pogoń, odjazd), Henio (pogoń i powrót za ladę), Pan Zenek (pogoń i powrót). Hycel wchodzi teraz najbliższym wejściem, ale nie bliżej niż 16 m, także w mieście.
+  - Wskok na kolana łukiem (0,42 s) zamiast teleportu. Ogon w siadzie owija się po ziemi wokół boku.
+  - Zapis obejmuje wszystkie liczniki (sąsiedzi, koty, miasto, hycel, flagi wyczynów, droga, czas), nowa gra je zeruje.
+
 ### Kolejka prac (realizowana po kolei)
 1. (zrobione w 0.7) Inne koty.
 2. (zrobione w 0.7) Kot do końca.

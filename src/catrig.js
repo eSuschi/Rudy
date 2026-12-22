@@ -538,7 +538,7 @@ export class CatRig {
       el = lerp(el, lerp(0.15, -0.05, u), Math.max(this.sit, this.lie));
       el = lerp(el, lerp(0.35, 1.1, u), this.climb);
       el = lerp(el, lerp(0.0, 0.1, u), this.eatK); el = lerp(el, lerp(1.2, 1.7, u), this.arch); el = lerp(el, lerp(1.35, 1.62, u), this.tailUp * (1 - this.arch)); el = lerp(el, lerp(-0.5, -1.1, u), this.cower);
-      let lat = (this.beam || 0) * Math.sin(t * 5) * 0.5 * u + sway * u * u * (this.hunt > 0.5 ? (u > 0.6 ? 1 : 0.1) : 1) - clamp(cat.turnRate * 0.06, -0.6, 0.6) * u + this.sit * u * 1.5 + this.sleep * u * 0.9 + (this.lie > 0.5 && u > 0.7 ? Math.sin(t * 1.3) * Math.max(0, Math.sin(t * 0.37)) * 0.5 : 0);
+      let lat = (this.beam || 0) * Math.sin(t * 5) * 0.5 * u + sway * u * u * (this.hunt > 0.5 ? (u > 0.6 ? 1 : 0.1) : 1) - clamp(cat.turnRate * 0.06, -0.6, 0.6) * u + this.sit * (0.5 * u + 2.5 * u * u) + this.sleep * u * 0.9 + (this.lie > 0.5 && u > 0.7 ? Math.sin(t * 1.3) * Math.max(0, Math.sin(t * 0.37)) * 0.5 : 0);
       lat += this.lash * Math.sin(t * 10) * 0.9 * u + this.tailUp * Math.sin(t * 26) * 0.07 * u;
       const ce = Math.cos(el), se = Math.sin(el);
       rest.addScaledVector(fwH, -ce * TAIL_SEG * Math.cos(lat)).addScaledVector(Sh, Math.sin(lat) * TAIL_SEG * (Math.abs(ce) + 0.5)).addScaledVector(dn, se * TAIL_SEG);
