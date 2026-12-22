@@ -275,6 +275,15 @@ Zasada: po etapie 4 mały kawałek świata ma być w pełni grywalny i zabawny, 
   - Przejrzane na klatkach: chwyt i zabicie zdobyczy, niesienie, jedzenie, mycie, sen, głaskanie, drapanie, wspinaczka. Bez błędów logicznych; siad i tylne łapy wyglądają topornie, to zostaje do etapu modeli.
   - Zasada pracy: każda runda zaczyna się od fuzz + pełnego zestawu scenariuszy; poprawki tego, co jest, idą przed nowościami.
 
+- 2026-12-22 (wersja 0.16, wygląd bohatera i przegląd):
+  - Kot nie jest już sklejony z kul i walców. Nowy plik src/loft.js: klasa Loft (rura o eliptycznym przekroju rozpięta na dośrodkowej krzywej Catmulla-Roma, ramki przenoszone bez skręcania, wygładzanie pochylenia przekrojów na ostrych zgięciach). Tułów z szyją = 1 skóra (8 punktów kontrolnych: zad, biodra, środek, łopatki, pierś, szyja, głowa), każda noga = 1 skóra (staw, połowa uda, kolano, nadgarstek/pięta, łapa), ogon = 1 skóra. Liczone co klatkę, ok. 1500 wierzchołków na kota.
+  - Futro to tekstury rysowane na canvasie z palety kota: pręgi tabby zwężające się w dół boków, ciemna linia grzbietu, jasny brzuch i pierś, obrączki na ogonie, skarpetki, „M” na czole. Wzory: tabby (Rudy), solid z białą plamką (Smoluch), patch (Łatka).
+  - Błąd, który kosztował kilka podejść: ściany skóry były odwrócone tyłem (zła kolejność indeksów), więc widać było wnętrze dalszej ściany i „płetwy” przy nasadach nóg. Objawy leczyłem po kolei obejściami; przyczynę pokazał dopiero widok z góry (brzuch widoczny na grzbiecie). Wniosek: przy dziwnych artefaktach najpierw sprawdzić orientację ścian.
+  - Wywołań rysowania: 580 → 431 (kot ma mniej osobnych siatek).
+  - Pies: gładki tułów (Loft zbudowany raz), zaokrąglony pysk, oklapnięte uszy, brwi, łapy, obroża z blaszką. Ludzie: oczy, uszy, szyja, dłonie, buty.
+  - Kamera: gdy za kotem jest ściana (mniej niż 0,85 m miejsca), unosi się i patrzy z góry zamiast wchodzić w kota i w ścianę; gdy jest bliżej niż 0,45 m, kot nie jest rysowany od środka.
+  - Narzędzie: tools/wszystko.sh puszcza wszystkie scenariusze i podsumowuje błędy. Stan: 21 scenariuszy, 0 błędów, test na ślepo bez naruszeń.
+
 ### Kolejka prac (realizowana po kolei)
 1. (zrobione w 0.7) Inne koty.
 2. (zrobione w 0.7) Kot do końca.
