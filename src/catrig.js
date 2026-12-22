@@ -129,6 +129,8 @@ export class CatRig {
     this.headPos = V(); this.mouthPos = V();
     this.F = V(); this.S = V(); this.Fh = V(); this.Sh = V(); this.Ps = V(); this.Ph = V(); this.B = V();
     this.fwF = V(); this.fwH = V(); this.dn = V();
+    this.trail = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.155, 16, 1, 0.3, 1.9), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+    this.trail.visible = false; scene.add(this.trail); this._tm = new THREE.Matrix4();
     // dodatkowe pozy i odruchy (cele ustawia sterowanie: puffT, lashT, cowerT, tailUpT, buntT, boxT, bowT, rollT, spinT, kickT)
     this.hu = V(); this.rollAng = 0; this.rollK = 0; this.hit = 0; this.puff = 0; this.lash = 0; this.cower = 0; this.tailUp = 0;
     this.bunt = 0; this.box = 0; this.bow = 0; this.fwd = 0; this.yawn = 0; this.spinT = 0;
@@ -173,6 +175,8 @@ export class CatRig {
       if (ev.type === 'paw' && !ev._seen) { ev._seen = true; this.pawAnim = 0; this.pawLeg = cat.pawSide > 0 ? 0 : 1; }
     }
 
+    // cios łapą: jak mocno ciało idzie za łapą w tej klatce
+    const pu = this.pawAnim < 1 ? this.pawAnim : -1, pk = pu < 0 ? 0 : Math.sin(Math.PI * clamp((pu - 0.08) / 0.72, 0, 1)), pside = this.legs[this.pawLeg].side;
     // ----- parametry postawy -----
     this.squash = damp(this.squash, 0, 9, dt);
     const crouchT = charging ? 0.55 + 0.25 * cat.charge : cat.busy === 'eat' ? 0.35 : cat.busy === 'kill' ? 0.5 : cat.stalk ? 0.5 : 0;
@@ -284,15 +288,15 @@ export class CatRig {
         const gf = this.ground(world, _a.copy(pos).addScaledVector(F, L), pos.y, cat.collider), gh = this.ground(world, _b.copy(pos).addScaledVector(Fh, -L), pos.y, cat.collider);
         if (gf !== null && gh !== null) pitchT = clamp(Math.atan2(gf - gh, 2 * L), -0.6, 0.6);
         pitchT += gal * Math.sin(this.phase * Math.PI * 2 + 0.6) * 0.045;
-        pitchT = lerp(pitchT, 0.58, sitE); pitchT = lerp(pitchT, 0.12, this.eatK); pitchT = lerp(pitchT, 1.05, this.rear); pitchT = lerp(pitchT, -0.42, this.bow); pitchT *= 1 - this.rollK;
+        pitchT = lerp(pitchT, 0.58, sitE); pitchT = lerp(pitchT, 0.12, this.eatK); pitchT = lerp(pitchT, 1.05, this.rear); pitchT = lerp(pitchT, -0.42, this.bow); pitchT *= 1 - this.rollK; pitchT += 0.15 * pk * (1 - this.rear);
       }
       this.pitch = damp(this.pitch, pitchT, air ? 10 : 14, dt);
-      this.B.y += 0.07 * this.rear; this.B.addScaledVector(F, 0.11 * this.rear + 0.055 * this.fwd - 0.035 * this.hit - 0.03 * this.bow);
+      this.B.y += 0.07 * this.rear; this.B.addScaledVector(F, 0.11 * this.rear + 0.055 * this.fwd - 0.035 * this.hit - 0.03 * this.bow + 0.06 * pk);
       // galop: mało podskoków, za to kręgosłup mocno pracuje (wyciągnięcie w locie, zebranie przed lądowaniem tylnych łap)
       const gph = Math.sin((this.phase - 0.1) * Math.PI * 2);
       const flex = gal * gph * 0.045; this.backArch = gal * Math.max(0, -gph) * 0.035 + this.arch * 0.06 + this.puff * 0.03 - this.fwd * 0.025;
       const sp = Math.sin(this.pitch) * L, len = (L + flex - 0.02 * this.sleep) * Math.cos(this.pitch);
-      Ps.copy(this.B).addScaledVector(F, len); Ps.y += sp - 0.012 * this.crouch;
+      Ps.copy(this.B).addScaledVector(F, len); Ps.y += sp - 0.012 * this.crouch; Ps.addScaledVector(S, -pside * 0.022 * pk);
       Ph.copy(this.B).addScaledVector(Fh, -len); Ph.y -= sp; Ph.y += 0.02 * this.crouch * (charging ? 1.6 : 0.4);
       if (charging) Ph.addScaledVector(Sh, Math.sin(t * 34) * (0.006 + 0.012 * cat.charge)); // kręcenie zadkiem
     }
@@ -399,13 +403,23 @@ export class CatRig {
     }
     this.landSnap = false;
 
-    // pacnięcie łapą
+    // cios łapą: zamach przy policzku, szybki cios po łuku, chwila docisku, powrót na ziemię
+    this.trail.visible = false;
     if (this.pawAnim < 1 && !climbing) {
-      this.pawAnim = Math.min(1, this.pawAnim + dt / 0.24);
-      const u = this.pawAnim, leg = this.legs[this.pawLeg];
-      const sw = Math.sin(Math.PI * u);
-      _a.copy(Ps).addScaledVector(F, 0.1 + 0.12 * sw).addScaledVector(S, leg.side * (0.05 - 0.09 * (u - 0.3))).addScaledVector(UP, -0.14 + 0.13 * sw * (1 - u));
-      leg.pos.lerp(_a, 0.85);
+      this.pawAnim = Math.min(1, this.pawAnim + dt / 0.3);
+      const u = this.pawAnim, leg = this.legs[this.pawLeg], sd = leg.side, high = this.box > 0.3 || this.pawHigh;
+      const W = _a.copy(Ps).addScaledVector(F, 0.06).addScaledVector(S, sd * 0.085).addScaledVector(UP, high ? 0.03 : -0.03); // zamach
+      const T = _c.copy(Ps).addScaledVector(F, high ? 0.215 : 0.17).addScaledVector(S, sd * -0.012).addScaledVector(UP, high ? -0.035 : -0.15); // cel
+      if (u < 0.28) { const e = u / 0.28; leg.pos.lerp(W, 0.35 + 0.65 * e * e); }
+      else if (u < 0.52) { const e = 1 - Math.pow(1 - (u - 0.28) / 0.24, 3), hook = Math.sin(Math.PI * e); leg.pos.lerpVectors(W, T, e).addScaledVector(S, sd * 0.04 * hook).addScaledVector(UP, 0.025 * hook); }
+      else if (u < 0.66) leg.pos.copy(T).addScaledVector(F, 0.015 * Math.sin((u - 0.52) / 0.14 * Math.PI));
+      else { const e = (u - 0.66) / 0.34, e2 = e * e * (3 - 2 * e); const n = this.neutralFoot(this.pawLeg, _b); n.y = pos.y; leg.pos.lerpVectors(T, n, e2); leg.pos.y += 0.03 * Math.sin(Math.PI * e); }
+      leg.swing = false; leg.settleT = 0;
+      if (u > 0.3 && u < 0.72) { // biały ślad pazurów
+        const k = (u - 0.3) / 0.42; this.trail.visible = true; this.trail.material.opacity = 0.75 * (1 - k) * (1 - k);
+        _d.copy(S).multiplyScalar(-sd); _x.crossVectors(_d, F).normalize(); this._tm.makeBasis(_d, F, _x); this.trail.quaternion.setFromRotationMatrix(this._tm);
+        this.trail.position.copy(Ps).addScaledVector(F, 0.1).addScaledVector(S, sd * 0.02).addScaledVector(UP, high ? -0.03 : -0.13); this.trail.scale.setScalar(0.9 + 0.5 * k);
+      }
     }
 
     // ----- IK i ustawienie brył -----
@@ -491,7 +505,7 @@ export class CatRig {
       ty = this.glance.yaw + clamp(cat.turnRate * 0.05, -0.5, 0.5); tp = this.glance.pitch + (air ? clamp(cat.vel.y * 0.03, -0.4, 0.2) : 0);
     }
     this.headYaw = damp(this.headYaw, clamp(ty, -1.25, 1.25), 9, dt);
-    tp += 0.35 * this.pet;
+    tp += 0.35 * this.pet - 0.18 * pk;
     this.headPitch = damp(this.headPitch, clamp(tp, -0.7, 0.8), 9, dt);
     this.head.position.copy(hp);
     this.headTilt = damp(this.headTilt || 0, tilt, 8, dt);

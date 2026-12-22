@@ -260,6 +260,13 @@ Zasada: po etapie 4 mały kawałek świata ma być w pełni grywalny i zabawny, 
   - Wskok na kolana łukiem (0,42 s) zamiast teleportu. Ogon w siadzie owija się po ziemi wokół boku.
   - Zapis obejmuje wszystkie liczniki (sąsiedzi, koty, miasto, hycel, flagi wyczynów, droga, czas), nowa gra je zeruje.
 
+- 2026-12-22 (wersja 0.14, przebudowa bijatyki po uwadze „to dalej słaba wersja"):
+  - Cios łapą w CatRig: zamach przy policzku (28% czasu), szybki cios po łuku (24%), docisk, powrót; ciało idzie za łapą (wypad 6 cm, skręt barków, uniesienie przodu, łeb w dół), biały ślad pazurów. Wysoki cios w walce, niski przy trącaniu rzeczy. Trwa 0,3 s. Oceniane na klatkach z boku.
+  - Pojedynek: 5 sił na kota, pasek u góry ekranu. Cios dochodzi 0,13 s po naciśnięciu (razem z łapą). Pierwszy trafiony cios zatrzymuje Smolucha na 0,6 s, drugi z rzędu go odrzuca. Smoluch czujny (guard) zbija cios i oddaje (riposta 0,3 s, łapa gracza zablokowana 0,6 s). Otwiera się: w trakcie zamachu (kontra), po chybieniu w unik (1,15 s), gdy jest trafiony. Unik = Skok w pojedynku (0,5 s nietykalności, odskok w tył). Zwody 20%. Kotłowanina raz, od 3 punktów łącznie, warta 2 siły. Kot sam trzyma się przodem do rywala.
+  - Odczucie trafienia: zatrzymanie symulacji 3–5 klatek, wstrząs kamery, znak trzech pazurów, kłaki, dźwięk.
+  - Odstęp w walce 0,85 m (wcześniej 0,62 i koty wchodziły w siebie). Terytorium Smolucha przeniesione w otwarty róg (-20,-17): przy koszach kamera wchodziła w kosze i nic nie było widać.
+  - Symulacje (scenariusz v14): klepanie łapą bez myślenia przegrywa, gracz z unikami wygrywa w 11–15 s tracąc ok. 2 siły, bierny przegrywa w 17 s. Dwa pierwsze pojedynki są łagodniejsze (zbicie 55%, wolniejsza riposta).
+
 ### Kolejka prac (realizowana po kolei)
 1. (zrobione w 0.7) Inne koty.
 2. (zrobione w 0.7) Kot do końca.

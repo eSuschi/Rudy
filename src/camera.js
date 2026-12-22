@@ -66,6 +66,7 @@ export class CameraRig {
 
     this.camera.position.set(this.pivot.x + dir.x * this.curDist, this.pivot.y + dir.y * this.curDist, this.pivot.z + dir.z * this.curDist);
     this.camera.lookAt(this.pivot.x, this.pivot.y + 0.06, this.pivot.z);
+    if (this.shake > 0.01) { const k = 0.035 * this.shake; this.camera.position.x += (Math.random() - 0.5) * k; this.camera.position.y += (Math.random() - 0.5) * k; this.camera.position.z += (Math.random() - 0.5) * k; this.shake *= Math.exp(-11 * dt); }
     const fovT = 58 + (cat.sprinting ? 7 : 0) + (cat.pouncing ? 5 : 0);
     this.fov += (fovT - this.fov) * (1 - Math.exp(-5 * dt));
     if (Math.abs(this.camera.fov - this.fov) > 0.05) { this.camera.fov = this.fov; this.camera.updateProjectionMatrix(); }

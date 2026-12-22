@@ -188,3 +188,7 @@ ul.ql li.ok { color: #3f7a34; font-weight: 700; } ul.ql li.ok::before { content:
 
 #needs i.ruk b { background: var(--red) !important; } #needs i.ruk.off { display: none; }
 #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .6s; z-index: 30; } #fade.on { opacity: 1; }
+
+#duel { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); display: none; align-items: center; gap: 10px; background: rgba(43,26,15,.78); color: var(--cream); padding: 5px 16px; border-radius: 999px; font-size: 15px; white-space: nowrap; }
+#duel.on { display: flex; } #duel em { opacity: .6; font-style: normal; font-size: 12px; } #duel span { display: flex; gap: 4px; } #duel span.r { flex-direction: row-reverse; }
+#duel i { width: 13px; height: 13px; border-radius: 50%; background: rgba(255,255,255,.22); display: block; } #duel i.on { background: var(--orange); } #duel span.r i.on { background: #cfc8c0; }

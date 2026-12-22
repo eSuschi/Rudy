@@ -271,7 +271,11 @@ async function start(saved = {}) {
 
   // ----- krok symulacji -----
   const EMPTY = () => ({ mx: 0, my: 0, held: new Set(), pressed: new Set(), released: new Set(), aim: null });
+  let hitStop = 0, dodgeHeld = false; const fxList = [];
+  const slashTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.strokeStyle = '#fff'; g.lineCap = 'round'; for (let i = 0; i < 3; i++) { g.lineWidth = 5 - i; g.beginPath(); g.moveTo(10 + i * 14, 8); g.quadraticCurveTo(26 + i * 14, 30, 16 + i * 14, 56); g.stroke(); } return new THREE.CanvasTexture(c); })();
+  function slash(pos, big) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: slashTex, transparent: true, depthWrite: false, depthTest: false })); m.position.copy(pos); m.scale.setScalar(big ? 0.34 : 0.24); m.rotation.z = Math.random() * 6; scene.add(m); fxList.push({ m, t: 0, rot: m.rotation.z }); }
   function tick() {
+    if (hitStop > 0) { hitStop--; return; } // krótkie zatrzymanie klatki przy trafieniu
     const s = state === 'playing' ? input.snapshot() : EMPTY();
     s.aim = state === 'playing' && cat.mode === 'charge' ? computeAim() : null;
     s.aimTarget = s.aim ? aimTarget : null;
@@ -287,6 +291,16 @@ async function start(saved = {}) {
       }
       stat.dist += cat.speedH * SIM_DT; stat.time += SIM_DT;
       if (s.pressed.has('interact')) { if (!worldInteract()) hunt.interact(); }
+      // pojedynek: kot sam trzyma się przodem do rywala, Skok robi unik
+      if (cats.fight && !cats.clinch && !cat.busy && cat.grounded) {
+        const R = cats.rival, dR = R.dist(cat.pos);
+        if (dR < 2.4) {
+          const want = Math.atan2(R.pos.x - cat.pos.x, R.pos.z - cat.pos.z); let df = (want - cat.yaw) % (Math.PI * 2); if (df > Math.PI) df -= Math.PI * 2; if (df < -Math.PI) df += Math.PI * 2;
+          if (s.pressed.has('paw')) cat.yaw = want; else if (cat.speedH < 1.2) cat.yaw += df * Math.min(1, SIM_DT * 7);
+          if (s.pressed.has('jump') && cats.dodge()) { s.pressed.delete('jump'); dodgeHeld = true; }
+        }
+      }
+      if (dodgeHeld) { if (s.held.has('jump')) s.held.delete('jump'); else dodgeHeld = false; s.released.delete('jump'); }
       if (s.pressed.has('paw') && ruckus.net) ruckus.mash();
       else if (s.pressed.has('paw') && cats.clinch) cats.mash();
       else if (s.pressed.has('paw') && hunt.struggle) hunt.slam();
@@ -334,11 +348,13 @@ async function start(saved = {}) {
     if (playing && cat.mode === 'charge' && cat.hasAim) look = lookAt.copy(cat.aim);
     rig.pinning = !!(hunt.held && (hunt.held.state === 'pinned' || hunt.held.state === 'eating')); rig.noRest = !!hunt.held || !!npcs.threat || !!cats.threat;
     const thr = cats.threat || npcs.threat;
-    rig.petted = !!npcs.petting;
+    rig.petted = !!npcs.petting; rig.pawHigh = !!cats.threat; rig.boxT = !!cats.fight && !cats.clinch && cats.rival.dist(cat.pos) < 1.25 && cat.pawT < 0.65 && cat.speedH < 1.2 && cat.grounded;
     rig.puffT = !!thr && !cat.busy || !!cats.clinch; rig.lashT = !!cats.threat || !!cats.fight; rig.spinT = cats.clinch ? 10 : 0; rig.kickT = !!cats.clinch || !!ruckus.net; rig.cowerT = !!ruckus.net; if (ruckus.net) rig.puffT = true;
     rig.archT = !!thr && cat.speedH < 2.2 && !cat.busy; if (thr && playing && !cat.busy) look = lookAt.set(thr.pos.x, thr === cats.threat ? 0.22 : 0.45, thr.pos.z);
     if (cat.busy && hunt.held) look = null;
     rig.update(dt, cat, rpos, ryaw, look, world);
+    for (let i = fxList.length - 1; i >= 0; i--) { const f = fxList[i]; f.t += dt; f.m.quaternion.copy(camera.quaternion); f.m.rotateZ(f.rot); f.m.material.opacity = 1 - f.t / 0.22; f.m.scale.multiplyScalar(1 + dt * 3); if (f.t > 0.22) { scene.remove(f.m); f.m.geometry.dispose(); f.m.material.dispose(); fxList.splice(i, 1); } }
+    { const hp = cats.hp(), el = $('duel'); const key = hp ? hp.join() : ''; if (el._k !== key) { el._k = key; el.classList.toggle('on', !!hp); if (hp) { const bar = (n) => '<i class="on"></i>'.repeat(Math.max(0, n)) + '<i></i>'.repeat(5 - Math.max(0, n)); el.innerHTML = `<b>Rudy</b><span>${bar(hp[0])}</span><em>vs</em><span class="r">${bar(hp[1])}</span><b>Smoluch</b>`; } } }
     prey.render(dt); hunt.render(dt, performance.now() / 1000); npcs.render(dt, performance.now() / 1000); cats.render(dt); ruckus.render(dt);
     for (const [a, b] of bubbles) {
       if (b.t <= 0) continue;
@@ -389,8 +405,12 @@ async function start(saved = {}) {
     for (const ev of cats.events) {
       if (ev.type === 'hiss') sound.hiss();
       else if (ev.type === 'yowl') sound.meow(1.4, 0.62);
-      else if (ev.type === 'hit') { sound.paw(); prey.puff(ev.pos, 0x2a2623, 5); needs.add('fun', 0.06); }
-      else if (ev.type === 'ouch') { sound.hiss(); rig.flinch(1); prey.puff(cat.pos, 0xe07a2a, 5); }
+      else if (ev.type === 'hit') { sound.blip(ev.big ? 180 : 240, 0.09, 'square', 0.14, 0.35); sound.paw(); prey.puff(ev.pos, 0x2a2623, ev.big ? 9 : 5); slash(ev.pos, ev.big); hitStop = ev.big ? 5 : 3; camRig.shake = ev.big ? 1.6 : 1; needs.add('fun', 0.06); }
+      else if (ev.type === 'counter') ui.toast('Kontra!', 1.2);
+      else if (ev.type === 'parry') { sound.blip(900, 0.05, 'square', 0.08, 0.8); prey.puff(ev.pos, 0xffffff, 3); camRig.shake = 0.5; }
+      else if (ev.type === 'dodge') sound.blip(520, 0.07, 'sine', 0.06, 1.6);
+      else if (ev.type === 'dodged') { sound.blip(700, 0.1, 'triangle', 0.08, 1.5); ui.toast('Unik! Smoluch się odsłonił', 1.4); }
+      else if (ev.type === 'ouch') { sound.blip(150, 0.1, 'square', 0.14, 0.4); sound.hiss(); rig.flinch(1); prey.puff(cat.pos, 0xe07a2a, 6); slash(lookAt.set(cat.pos.x, cat.pos.y + 0.2, cat.pos.z), false); hitStop = 3; camRig.shake = 1.3; }
       else if (ev.type === 'growl') sound.meow(1.1 + 0.5 * ev.k, 0.5 + 0.14 * ev.k);
       else if (ev.type === 'fur') { prey.puff(ev.pos, ev.color, 4); if (Math.random() < 0.4) sound.hiss(); }
       else if (ev.type === 'mash') sound.paw();
